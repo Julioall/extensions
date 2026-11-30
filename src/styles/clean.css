@@ -1,0 +1,72 @@
+/* SENAI UI 0.5.18 — layout limpo e compacto: cores sólidas, bordas finas, azul principal.
+   Escopo: somente os diálogos (.imn-dialog). A barra do Corrections e o menu radial não são alterados. */
+.imn-root .imn-dialog {
+  --primary: #2563eb; --primary-dark: #1d4ed8; --imn-on-primary: #fff;
+  --ink: #111827; --muted: #58626f; --surface: #fff; --surface2: #f7f8fa;
+  --border: #dfe3e8; --border-strong: #d3d8de;
+  --radius-sm: 8px; --radius-md: 10px; --radius-lg: 12px;
+  --shadow: 0 12px 32px rgba(17, 24, 39, .16);
+  width: min(880px, 100%); padding: 0; border-radius: 12px;
+  font-size: 13px; line-height: 1.4; color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  .imn-root .imn-dialog {
+    --primary: #6ea8fe; --primary-dark: #9ec5fe; --imn-on-primary: #0b1b33;
+    --ink: #eef2f6; --muted: #b4bfca; --surface: #1b2530; --surface2: #222d39;
+    --border: #35424f; --border-strong: #4a5968; --shadow: 0 12px 32px rgba(0, 0, 0, .4);
+  }
+}
+[data-bs-theme="dark"] .imn-root .imn-dialog {
+  --primary: #6ea8fe; --primary-dark: #9ec5fe; --imn-on-primary: #0b1b33;
+  --ink: #eef2f6; --muted: #b4bfca; --surface: #1b2530; --surface2: #222d39;
+  --border: #35424f; --border-strong: #4a5968; --shadow: 0 12px 32px rgba(0, 0, 0, .4);
+}
+/* Estrutura: cabeçalho e rodapé com filete, conteúdo com margem lateral de 16px. */
+.imn-root .imn-dialog > * + * { margin-top: 12px; }
+.imn-root .imn-dialog > :not(.imn-head):not(.imn-foot) { margin-inline: 16px; }
+.imn-root .imn-dialog > .imn-head { margin: 0; padding: 12px 16px; align-items: center; border-bottom: 1px solid var(--border); }
+.imn-root .imn-dialog > .imn-head + * { margin-top: 12px; }
+.imn-root .imn-dialog > .imn-foot { margin: 16px 0 0; padding: 10px 16px; gap: 8px; border-top: 1px solid var(--border); background: var(--surface2); border-radius: 0 0 12px 12px; }
+.imn-root .imn-dialog > :last-child:not(.imn-foot) { margin-bottom: 16px; }
+.imn-root .imn-dialog .imn-head h2 { font-size: 15px; line-height: 1.3; font-weight: 700; letter-spacing: 0; }
+.imn-root .imn-dialog .imn-title-group > p { max-width: none; margin-top: 2px; font-size: 12px; }
+.imn-root .imn-dialog .imn-dialog-kicker { margin-bottom: 2px; font-size: 11px; }
+.imn-root .imn-dialog .imn-close { width: 30px; height: 30px; min-width: 30px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 18px; }
+.imn-root .imn-dialog .imn-close:hover { background: var(--surface2); }
+/* Botões: uma ação primária azul sólida; as demais brancas com borda. */
+.imn-root .imn-dialog :is(.imn-btn, .imn-file, .imn-pill) { min-height: 30px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: none; }
+.imn-root .imn-dialog :is(.imn-btn, .imn-file, .imn-pill):hover:not(:disabled) { background: var(--surface2); }
+.imn-root .imn-dialog .imn-btn.imn-primary { background: var(--primary); border-color: var(--primary); color: var(--imn-on-primary); }
+.imn-root .imn-dialog .imn-btn.imn-primary:hover:not(:disabled) { background: var(--primary-dark); border-color: var(--primary-dark); color: var(--imn-on-primary); }
+.imn-root .imn-dialog .imn-btn:disabled { opacity: .5; }
+.imn-root .imn-dialog .imn-btn.imn-icon-button { width: 30px; height: 30px; min-width: 30px; min-height: 30px; flex: 0 0 30px; }
+.imn-root .imn-dialog .imn-import-actions .imn-file { padding: 8px 12px; border-style: dashed; }
+.imn-root .imn-dialog .imn-selection-toolbar { margin: 0; }
+.imn-root .imn-dialog .imn-selection-toolbar .imn-btn { padding: 3px 10px; font-size: 12px; }
+.imn-root .imn-dialog :is(button, input, textarea, select, summary, a):focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* Tabelas e listas: moldura única, linhas finas, sem fundo no cabeçalho. */
+.imn-root .imn-dialog :is(.imn-table-wrap, .imn-learner-list) { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); max-height: min(52dvh, 440px); }
+.imn-root .imn-dialog .imn-table :is(th, td) { padding: 6px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.imn-root .imn-dialog .imn-table th { padding-block: 8px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600; }
+.imn-root .imn-dialog .imn-table tbody tr:last-child td { border-bottom: 0; }
+.imn-root .imn-dialog .imn-table tbody tr:hover { background: var(--surface2); }
+.imn-root .imn-dialog .imn-learner-row { padding: 8px 12px; gap: 10px; }
+.imn-root .imn-dialog .imn-learner-edit-fields { margin: 8px 0; gap: 12px; }
+.imn-root .imn-dialog .imn-preview-heading { margin-top: 0; }
+.imn-root .imn-dialog .imn-preview-heading h3 { font-size: 14px; }
+/* Campos: compactos; o feedback mostra uma linha e pode ser arrastado pela alça para ver o resto. */
+.imn-root .imn-dialog .imn-input { min-height: 30px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.imn-root .imn-dialog .imn-input:focus-visible { outline-offset: -1px; }
+.imn-root .imn-dialog .imn-input-feedback { height: 32px; min-height: 32px; line-height: 1.4; resize: vertical; overflow: auto; }
+.imn-root .imn-dialog .imn-note { font-size: 11px; }
+.imn-root .imn-dialog input[type="checkbox"] { accent-color: var(--primary); }
+/* Etiquetas e contagens em pílula plana. */
+.imn-root .imn-dialog .imn-chip { padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+.imn-root .imn-dialog .imn-counts { margin: 0; gap: 6px; }
+.imn-root .imn-dialog .imn-count { padding: 3px 10px; border-radius: 99px; background: var(--surface2); font-size: 12px; }
+.imn-root .imn-dialog .imn-count b { font-size: 13px; font-weight: 700; }
+.imn-root .imn-dialog :is(.imn-help, .imn-advanced) { margin-top: 0; }
+.imn-root .imn-dialog :is(.imn-help, .imn-advanced, .imn-warning-details, .imn-result-details) > summary { min-height: 28px; padding: 4px 0; font-size: 12px; }
+.imn-root .imn-dialog .imn-journey { margin: 0; }
+.imn-root .imn-dialog .imn-journey-step { min-height: 40px; padding: 8px 12px; }
+@media (max-width: 540px) { .imn-root .imn-dialog { border-radius: 10px; } }

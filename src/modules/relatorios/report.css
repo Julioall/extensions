@@ -1,0 +1,36 @@
+#modules-reports-status {
+  position:fixed!important;bottom:96px!important;right:25px!important;z-index:2147482000!important;
+  background:#fff!important;color:#242830!important;border:1px solid #d8dce0!important;
+  border-left:4px solid #2475ab!important;padding:11px 15px!important;border-radius:9px!important;
+  box-shadow:0 9px 35px #0002!important;max-width:min(380px,calc(100vw - 36px))!important;
+  font:500 13px/1.4 system-ui,sans-serif!important;pointer-events:none!important;
+}
+#modules-reports-status[data-kind="ok"]{border-left-color:#24864a!important}
+#modules-reports-status[data-kind="warn"]{border-left-color:#c68d00!important}
+#modules-reports-status[data-kind="error"]{border-left-color:#be3444!important}
+#modules-reports-status[hidden]{display:none!important}
+
+#modules-reports-status [data-reports-reload] {
+  display:block!important;pointer-events:auto!important;cursor:pointer!important;
+  margin-top:10px!important;padding:8px 10px!important;border:0!important;border-radius:6px!important;
+  background:#176ca7!important;color:white!important;font:600 12px system-ui,sans-serif!important;
+}
+#modules-reports-status [data-reports-reload]:focus-visible {outline:2px solid #176ca7!important;outline-offset:3px!important}
+
+/* SENAI UI 0.5.16 — relato de progresso discreto, alinhado às demais telas. */
+#modules-reports-status {
+  right:24px!important;bottom:96px!important;max-width:min(400px,calc(100vw - 32px))!important;
+  border:1px solid #e3e9ee!important;border-left:3px solid #126c93!important;
+  border-radius:12px!important;background:#fff!important;color:#192734!important;
+  padding:16px 24px!important;box-shadow:0 12px 32px rgba(21,40,56,.14)!important;
+  font:500 13px/1.5 "Segoe UI",system-ui,sans-serif!important;
+}
+#modules-reports-status [data-reports-reload] {
+  margin-top:16px!important;min-height:40px!important;padding:8px 16px!important;
+  border-radius:8px!important;background:#126c93!important;font:600 13px "Segoe UI",system-ui,sans-serif!important;
+}
+#modules-reports-status [data-reports-reload]:focus-visible{outline-color:#126c93!important}
+@media(prefers-color-scheme:dark){
+  #modules-reports-status{background:#20323d!important;color:#f1f5f7!important;border-color:#3c515d!important;border-left-color:#6bbddd!important}
+  #modules-reports-status [data-reports-reload]{background:#6bbddd!important;color:#102b3a!important}
+}

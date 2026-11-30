@@ -1,0 +1,18 @@
+.sva-shade {position:fixed;inset:0;z-index:2147483000;background:rgba(13,24,37,.60);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:6vh 16px;font-family:system-ui,-apple-system,sans-serif;color:#192534}
+.sva-dialog {max-width:690px;width:min(100%,690px);background:#fff;border:1px solid #d5dce5;border-radius:15px;box-shadow:0 25px 80px #0004;padding:28px;display:flex;flex-direction:column;gap:17px;font-size:15px;line-height:1.45}
+.sva-header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sva-header h2{font-size:22px;line-height:1.2;color:#182b43;margin:0;font-weight:700}
+.sva-dialog p{margin:0}
+.sva-controls {display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.sva-controls label {display:flex;flex-direction:column;gap:8px;font-weight:600}
+.sva-controls input,.sva-controls select {width:100%;min-height:44px;background:white;border:1px solid #aab5c4;border-radius:8px;padding:9px 12px;font:inherit;color:#172536}
+.sva-ung{display:flex;align-items:center;gap:10px;font-size:14px}
+.sva-ung input{height:17px;width:17px;accent-color:#0e63b4}
+.sva-note {font-size:13px;color:#596878}
+.sva-close {border:1px solid #ccd4dd;border-radius:8px;background:#fff;color:#28394a;padding:9px 14px;cursor:pointer}
+.sva-primary {background:#095db5;color:white;border:0;border-radius:8px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:15px}
+.sva-primary:disabled,.sva-close:disabled {opacity:.55;cursor:wait}
+.sva-progress {border-top:1px solid #e0e5eb;padding-top:14px;white-space:normal;font-size:14px;min-height:36px}
+.sva-alert {font-size:14px}
+.sva-error{color:#9b1515}.sva-ok{color:#185f3a}
+@media(max-width:550px){.sva-controls{grid-template-columns:1fr}.sva-dialog{padding:20px}}

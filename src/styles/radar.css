@@ -1,0 +1,83 @@
+/* Radar de pendências */
+.imn-bar { margin: 0 0 16px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+.imn-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.imn-spacer { flex: 1 1 auto; }
+.imn-bar-detail { margin-top: 10px; }
+.imn-bar-detail > * + * { margin-top: 8px; }
+.imn-bar-detail p { margin: 0; }
+.imn-badge { display: inline-block; margin-left: 6px; padding: 1px 10px; border-radius: 999px; font: 700 12px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; vertical-align: middle; white-space: nowrap; }
+.imn-badge-loading { background: var(--infobg); color: var(--info); }
+.imn-badge-pending { background: var(--redbg); color: var(--red); }
+.imn-badge-clear { background: var(--greenbg); color: var(--green); }
+.imn-badge-na { background: var(--infobg); color: var(--info); }
+.imn-badge-error { background: var(--amberbg); color: var(--amber); }
+/* Mesa de correção embutida no topo do curso. Hierarquia: contexto, situação, ação. */
+.imn-root.imn-bar {
+  position: relative; overflow: hidden; padding: clamp(16px, 2.6vw, 26px);
+  margin-bottom: 20px; border-radius: var(--radius-lg);
+  border: 1px solid var(--border); box-shadow: var(--shadow); background: var(--surface);
+}
+.imn-root.imn-bar::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--primary); }
+.imn-radar-head { display: flex; gap: 14px; align-items: flex-start; }
+.imn-brand-mark {
+  display: grid; flex: none; place-items: center; width: 45px; height: 45px;
+  border-radius: 10px; background: var(--primary); color: #fff;
+  font-size: 15px; letter-spacing: -.025em; font-weight: 800;
+}
+.imn-radar-heading h2 { margin: 0 0 3px; line-height: 1.2; font-size: clamp(20px, 2vw, 26px); letter-spacing: -.025em; color: var(--ink); }
+.imn-radar-heading p { max-width: 68ch; margin: 0; color: var(--muted); }
+.imn-radar-workspace { margin-top: 18px; padding: 14px 0 0; border-top: 1px solid var(--border); }
+.imn-radar-status { display: flex; gap: 10px; align-items: center; min-height: 26px; margin-bottom: 14px; }
+.imn-status-indicator { width: 9px; height: 9px; flex: none; background: var(--primary); border-radius: 50%; }
+.imn-bar[aria-busy="true"] .imn-status-indicator { animation: imn-breathe 1.2s ease-in-out infinite alternate; }
+@keyframes imn-breathe { from { opacity: .35; } to { opacity: 1; } }
+.imn-bar-status { color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.45; }
+.imn-bar-row { gap: 9px; }
+.imn-bar-row > .imn-download { order: -2; }
+.imn-bar-row > .imn-batch-open { order: -1; }
+.imn-bar-row > .imn-spacer { flex: 1 0 10px; }
+.imn-bar-row > .imn-refresh, .imn-bar-row > .imn-tools { margin-left: 0; }
+.imn-tools { position: relative; }
+.imn-tools > summary { display: flex; align-items: center; min-height: 44px; border-radius: 8px; padding: 0 10px; cursor: pointer; color: var(--primary); font-weight: 700; }
+.imn-tools[open] > summary { background: var(--infobg); }
+.imn-tools-content { padding: 10px 0; }
+.imn-radar-footnote { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.imn-badge { min-width: 72px; padding: 3px 10px; font-size: 12px; vertical-align: middle; }
+.imn-badge-loading { border: 1px solid var(--border); }
+@media (max-width: 680px) {
+  .imn-radar-head { gap: 10px; }
+  .imn-brand-mark { width: 38px; height: 38px; }
+  .imn-bar-row > .imn-download { width: 100%; }
+  .imn-bar-row > .imn-batch-open { flex: 1; }
+  .imn-radar-workspace { margin-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .imn-bar[aria-busy="true"] .imn-status-indicator { animation: none; } }
+
+/* Busca profunda por categorias — somente o novo modal. */
+.imn-multi-overlay {position:fixed!important;inset:0!important;z-index:2147483100!important;display:flex!important;align-items:center;justify-content:center;padding:18px;background:rgba(12,18,27,.52);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:#202733}
+.imn-multi-panel {width:min(560px,100%);max-height:min(86vh,780px);overflow:auto;background:#fff;border:1px solid #e1e5ec;border-radius:16px;box-shadow:0 25px 90px #10172050;padding:20px;display:flex;flex-direction:column;gap:10px;animation:imn-modal-in .2s ease-out}
+.imn-multi-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.imn-multi-head h2 {font-size:18px;line-height:1.4;color:inherit;margin:0!important;font-weight:700}
+.imn-multi-x {width:30px;height:30px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:24px;color:inherit;line-height:1}
+.imn-multi-label {font-size:13px;font-weight:650;margin-top:4px}
+.imn-multi-input {width:100%;min-height:86px;max-height:160px;resize:vertical;border:1px solid #cbd3dd;border-radius:10px;padding:10px;font:14px/1.5 ui-monospace,Consolas,monospace;color:#151923;background:#fff}
+.imn-multi-hint {color:#697383!important;font-size:12px!important;margin:0!important}
+.imn-multi-footer {display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.imn-multi-footer button {border-radius:9px;min-height:38px;padding:8px 14px;font:600 13px/1.3 system-ui,sans-serif;cursor:pointer}
+.imn-multi-primary {background:#176b9d;color:#fff;border:1px solid #176b9d}
+.imn-multi-secondary {background:#fff;color:#353f4b;border:1px solid #d4dae4}
+.imn-multi-footer button:disabled {opacity:.55;cursor:not-allowed}
+.imn-multi-progress {border-top:1px solid #ebedf1;padding-top:12px;display:grid;gap:8px}
+.imn-multi-meter {width:100%;height:8px;accent-color:#176b9d}
+.imn-multi-status {font-size:13px!important;font-weight:600;margin:0!important;color:#353f4b!important}
+.imn-multi-log {max-height:240px;overflow:auto;display:grid;gap:4px;font-size:12px}
+.imn-multi-logline {padding:7px 9px;border-radius:7px;background:#f2f5f8;color:#303d4b}
+.imn-multi-logline.is-error {background:#fff0ef;color:#a4342c}
+.mrm-dragging {filter:brightness(1.12);outline:3px solid #5baad5!important}
+@keyframes imn-modal-in {from{transform:translateY(12px) scale(.98);opacity:.3}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.imn-multi-panel{animation:none}}
+@media(max-width:540px){.imn-multi-panel{padding:16px}.imn-multi-footer button{flex:1}}
+
+.imn-multi-overlay [hidden] {display:none!important}
+
+.imn-badge-future {background:var(--infobg,#eef3f7);color:var(--muted,#657383);border:1px solid var(--border,#dee5ed)}

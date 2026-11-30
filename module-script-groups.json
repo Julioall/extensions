@@ -1,0 +1,185 @@
+{
+  "corrections": [
+    {
+      "id": "modules-corrections-0",
+      "matches": [
+        "https://ead.senai.br/mod/assign/view.php*",
+        "https://ead.fieg.com.br/mod/assign/view.php*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "src/core/namespace.js",
+        "src/core/text.js",
+        "src/core/limits.js",
+        "src/core/grade.js",
+        "src/core/csv.js",
+        "src/core/xlsx.js",
+        "src/core/records.js",
+        "src/core/match.js",
+        "src/core/plan.js",
+        "src/core/batch.js",
+        "src/core/zip-writer.js",
+        "src/core/templates.js",
+        "src/modules/correcoes/moodle-grading.js",
+        "src/modules/correcoes/radar/governor.js",
+        "src/modules/correcoes/radar/moodle-pages.js",
+        "src/modules/correcoes/radar/downloads.js",
+        "src/modules/correcoes/radar/enunciados.js",
+        "src/modules/correcoes/packages/package-save.js",
+        "src/modules/correcoes/verificacao/core.js",
+        "src/ui/dom.js",
+        "src/ui/dialog.js",
+        "src/ui/panel.js",
+        "src/modules/correcoes/content-main.js",
+        "src/modules/correcoes/verificacao/ui.js"
+      ],
+      "runAt": "document_idle",
+      "persistAcrossSessions": true,
+      "css": [
+        "src/styles/tokens.css",
+        "src/styles/foundation.css",
+        "src/styles/components.css",
+        "src/styles/radar.css",
+        "src/styles/package.css",
+        "src/styles/batch.css",
+        "src/styles/moodle.css",
+        "src/styles/polish.css",
+        "src/styles/clean.css",
+        "src/modules/correcoes/verificacao/verificacao.css"
+      ]
+    },
+    {
+      "id": "modules-corrections-1",
+      "matches": [
+        "https://ead.senai.br/course/view.php*",
+        "https://ead.fieg.com.br/course/view.php*",
+        "https://ead.senai.br/course/index.php*",
+        "https://ead.fieg.com.br/course/index.php*",
+        "https://ead.senai.br/course/search.php*",
+        "https://ead.fieg.com.br/course/search.php*",
+        "https://ead.senai.br/my/*",
+        "https://ead.fieg.com.br/my/*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "src/shared/dashboard-scope.js",
+        "src/core/namespace.js",
+        "src/core/text.js",
+        "src/core/limits.js",
+        "src/core/grade.js",
+        "src/core/csv.js",
+        "src/core/xlsx.js",
+        "src/core/records.js",
+        "src/core/match.js",
+        "src/core/plan.js",
+        "src/core/batch.js",
+        "src/core/zip-writer.js",
+        "src/modules/correcoes/moodle-grading.js",
+        "src/ui/dom.js",
+        "src/ui/icons.js",
+        "src/ui/dialog.js",
+        "src/modules/correcoes/radar/governor.js",
+        "src/modules/correcoes/radar/cache.js",
+        "src/modules/correcoes/radar/moodle-pages.js",
+        "src/modules/correcoes/radar/activity-materials.js",
+        "src/modules/correcoes/radar/scope.js",
+        "src/modules/correcoes/radar/scanner.js",
+        "src/modules/correcoes/radar/downloads.js",
+        "src/modules/correcoes/radar/local-ai.js",
+        "src/modules/correcoes/radar/enunciados.js",
+        "src/modules/correcoes/packages/package-service.js",
+        "src/modules/correcoes/packages/package-save.js",
+        "src/modules/correcoes/packages/package-flow.js",
+        "src/modules/correcoes/radar/radar-ui.js",
+        "src/modules/correcoes/batch/loader.js",
+        "src/modules/correcoes/batch/reconcile.js",
+        "src/modules/correcoes/batch/runner.js",
+        "src/modules/correcoes/batch/batch-ui.js",
+        "src/modules/correcoes/radar-main.js",
+        "src/modules/correcoes/verificacao/core.js",
+        "src/modules/correcoes/verificacao/ui.js"
+      ],
+      "runAt": "document_idle",
+      "persistAcrossSessions": true,
+      "css": [
+        "src/styles/tokens.css",
+        "src/styles/foundation.css",
+        "src/styles/components.css",
+        "src/styles/radar.css",
+        "src/styles/package.css",
+        "src/styles/batch.css",
+        "src/styles/moodle.css",
+        "src/styles/polish.css",
+        "src/styles/clean.css",
+        "src/modules/correcoes/verificacao/verificacao.css"
+      ]
+    }
+  ],
+  "dates": [
+    {
+      "id": "modules-dates-0",
+      "matches": [
+        "https://ead.fieg.com.br/course/view.php*",
+        "https://ead.senai.br/course/view.php*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "src/modules/datas/plan-core.js",
+        "src/modules/datas/course.js"
+      ],
+      "runAt": "document_idle",
+      "persistAcrossSessions": true,
+      "css": [
+        "src/modules/datas/ui.css"
+      ]
+    },
+    {
+      "id": "modules-dates-1",
+      "matches": [
+        "https://ead.fieg.com.br/course/modedit.php*",
+        "https://ead.senai.br/course/modedit.php*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "src/modules/datas/form.js"
+      ],
+      "runAt": "document_idle",
+      "persistAcrossSessions": true,
+      "allFrames": true
+    }
+  ],
+  "reports": [
+    {
+      "id": "modules-reports-0",
+      "matches": [
+        "https://ead.senai.br/course/view.php*",
+        "https://ead.fieg.com.br/course/view.php*",
+        "https://ead.senai.br/course/index.php*",
+        "https://ead.fieg.com.br/course/index.php*",
+        "https://ead.senai.br/course/search.php*",
+        "https://ead.fieg.com.br/course/search.php*",
+        "https://ead.senai.br/grade/report/grader/index.php*",
+        "https://ead.senai.br/user/index.php*",
+        "https://ead.fieg.com.br/grade/report/grader/index.php*",
+        "https://ead.fieg.com.br/user/index.php*",
+        "https://ead.senai.br/my/*",
+        "https://ead.fieg.com.br/my/*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "src/shared/dashboard-scope.js",
+        "src/modules/relatorios/participants.js",
+        "src/modules/relatorios/xlsx-report.js",
+        "src/modules/relatorios/completion.js",
+        "src/modules/relatorios/report.js",
+        "src/modules/relatorios/audit.js"
+      ],
+      "css": [
+        "src/modules/relatorios/report.css",
+        "src/modules/relatorios/audit.css"
+      ],
+      "runAt": "document_idle",
+      "persistAcrossSessions": true
+    }
+  ]
+}

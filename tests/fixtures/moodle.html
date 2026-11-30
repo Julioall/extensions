@@ -1,0 +1,104 @@
+<!-- Recortes estruturais dos HTMLs FIEG e DN, recriados com conteúdo fictício.
+     Sem scripts, tokens, nomes, arquivos, IDs ou notas das páginas originais. -->
+<template id="cursos-fieg">
+  <section class="block_myoverview">
+    <input data-action="search" name="search" value="1000001">
+    <div id="fieg-test" data-region="courses-view" data-grouping="all" data-paging="12">
+      <div data-region="course-content" data-course-id="101">
+        <a href="/course/view.php?id=101"><span class="coursename">1000001 — UC de teste</span></a>
+      </div>
+      <div data-region="course-content" data-course-id="102">
+        <a href="/course/view.php?id=102"><span class="coursename">1000002 — Outra UC</span></a>
+      </div>
+    </div>
+  </section>
+  <nav><a href="/course/view.php?id=199">Curso de navegação</a></nav>
+</template>
+
+<template id="cursos-dn">
+  <section class="block_meuscursos">
+    <div id="dn-test" data-region="courses-view" data-grouping="all">
+      <div class="dashboard-card" data-course-id="201">
+        <a href="/course/view.php?id=201"><span class="course-card-title">UC de teste DN</span></a>
+      </div>
+      <div class="dashboard-card d-none" data-course-id="202"><a href="/course/view.php?id=202">Cartão oculto</a></div>
+    </div>
+  </section>
+</template>
+
+<template id="categoria">
+  <main id="region-main">
+    <nav><a href="/course/view.php?id=300">Navegação</a></nav>
+    <div class="coursebox"><a class="coursename" href="/course/view.php?id=301">UC na categoria</a></div>
+    <ul class="pagination"><li><a href="/course/index.php?categoryid=9&amp;page=1">2</a></li></ul>
+  </main>
+</template>
+
+<template id="curso-dn">
+  <aside id="courseindex">
+    <div class="courseindex-section" data-number="4">
+      <a data-for="cmitem" href="/mod/assign/view.php?id=401">Cópia no índice</a>
+      <a data-for="cmitem" href="/mod/assign/view.php?id=402">Atividade de outra seção</a>
+    </div>
+  </aside>
+  <main id="region-main">
+    <ul class="course-section" data-sectionid="4">
+      <li class="activity modtype_assign"><a href="/mod/assign/view.php?id=401"><span class="instancename">Atividade na seção</span></a></li>
+    </ul>
+  </main>
+</template>
+
+<template id="atividade">
+  <table class="generaltable gradingsummarytable"><tbody>
+    <tr><th>Participantes</th><td>3</td></tr>
+    <tr><th>Precisa de avaliação</th><td>2</td></tr>
+  </tbody></table>
+  <a href="/mod/assign/view.php?id=401&amp;action=grading">Ver todos os envios</a>
+</template>
+
+<template id="envios">
+  <form>
+    <table id="submissions"><tbody>
+      <tr><td><input type="checkbox" name="selectedusers" value="501"></td>
+        <td class="username"><a href="/user/view.php?id=501">Estudante A</a></td>
+        <td><a href="/pluginfile.php/1/arquivo.txt">Arquivo de teste</a></td></tr>
+    </tbody></table>
+    <label><input name="quickgrading" type="checkbox">Avaliação rápida</label>
+  </form>
+</template>
+
+<template id="lancamento">
+  <form>
+    <table id="submissions"><tbody>
+      <tr><td><input type="checkbox" name="selectedusers" value="501"></td>
+        <td class="username"><a href="/user/view.php?id=501">Estudante A</a></td>
+        <td class="grade"><input name="quickgrade_501" value="80"></td>
+        <td><textarea name="quickgrade_comments_501">Texto de teste</textarea></td>
+        <td class="workflowstatus"><select name="quickgrade_501_workflowstate"><option value="released" selected>Liberada</option></select></td></tr>
+      <tr><td><input type="checkbox" name="selectedusers" value="502"></td>
+        <td class="username"><a href="/user/view.php?id=502">Estudante B</a></td>
+        <td class="grade"><span class="gradinglocked">Nota bloqueada</span></td>
+        <td class="workflowstatus"><div class="readyforrelease">Pronta para liberação</div></td></tr>
+      <tr><td><input type="checkbox" name="selectedusers" value="503"></td>
+        <td class="username"><a href="/user/view.php?id=503">Estudante C</a></td>
+        <td class="grade"><input name="quickgrade_503" value="70" disabled></td></tr>
+    </tbody></table>
+    <label><input name="quickgrading" type="checkbox" checked>Avaliação rápida</label>
+  </form>
+</template>
+
+<!-- Estrutura complementar baseada no relatório nativo Moodle. -->
+<template id="conclusao">
+  <table id="completion-progress">
+    <thead><tr><th>Participante</th><th class="completion-header"><a href="/mod/assign/view.php?id=401" title="Atividade A">Atividade A</a></th>
+      <th class="completion-header"><a href="/mod/quiz/view.php?id=402" title="Atividade B">Atividade B</a></th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><a href="/user/view.php?id=501&amp;course=201">Estudante A</a></th>
+        <td class="completion-progresscell"><img data-pix="i/completion-auto-pass" alt="Concluída"></td>
+        <td class="completion-progresscell"><img data-pix="i/completion-manual-n" alt="Pendente"></td></tr>
+      <tr><th scope="row"><a href="/user/view.php?id=502&amp;course=201">Estudante B</a></th>
+        <td class="completion-progresscell"><img data-pix="i/completion-auto-fail" alt="Sem aprovação"></td>
+        <td class="completion-progresscell"><img alt="Ícone desconhecido"></td></tr>
+    </tbody>
+  </table>
+</template>

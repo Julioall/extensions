@@ -1,0 +1,119 @@
+SENAI 0.7.11 — pacote único com classificador textual local
+
+INSTALAÇÃO / ATUALIZAÇÃO
+1. Extraia o ZIP inteiro para uma pasta permanente.
+2. No Chrome, abra chrome://extensions e ative o Modo do desenvolvedor.
+3. Use Carregar sem compactação e selecione a pasta SENAI (contém manifest.json).
+   Se a versão anterior já estiver instalada sem compactação, substitua os arquivos
+   da pasta anterior pelos arquivos novos e clique em Recarregar na extensão.
+   Não mantenha duas versões ativas ao mesmo tempo.
+4. Recarregue a página do Moodle. Não há configuração adicional de IA.
+
+FEEDBACK DO BOTÃO PRINCIPAL
+O círculo de 56 px exibe ícone da operação e anel interno de carregamento
+ou progresso percentual. Ao concluir, mostra resultado, aviso, cancelamento
+ou falha. Na busca de pendências, o número corresponde a envios confirmados;
+resultados parciais são sinalizados em âmbar. O resultado numérico dura 8 s,
+os demais 4,5 s. Operações simultâneas são acompanhadas separadamente e a
+mais antiga em andamento tem prioridade visual. Não há contador externo.
+Os painéis de detalhes continuam disponíveis.
+
+MENU RELATÓRIOS
+- Notas: planilha de notas e acessos.
+- Auditoria de notas: antiga Verificação por nota de corte, com ZIPs de
+  enunciados, respostas, notas e feedbacks para revisão pedagógica.
+- Auditoria de cursos: atividades, monitores e alunos.
+Ícones de Relatórios: tabela para Notas, prancheta com marca de conferência
+para Auditoria de notas e grupo de pessoas para Auditoria de cursos.
+Os mesmos símbolos aparecem no botão principal durante cada operação.
+Correções mantém Buscar, Baixar e Enviar, com os ícones anteriores. O envio de notas revisadas continua
+em Correções > Enviar. As regras de auditoria não foram alteradas.
+
+IA INCLUÍDA
+SENAI Local PT v1 é um classificador textual de regressão logística, com pesos
+já incluídos em src/modules/ia/model-weights.mjs. A inferência é feita em JavaScript
+no service worker da extensão, em português. Não há Gemini, tradutor, API,
+instalador de dependências, modelo remoto ou aba de configuração de IA.
+A IA é acionada automaticamente durante a extração de materiais, quando há
+2 a 4 candidatos ambíguos a enunciado com texto disponível.
+Não avalia alunos, não atribui notas e não interpreta PDF/DOCX nesta versão.
+Não envia dados a serviços externos. O acesso ao Moodle continua dependendo
+normalmente de internet e sessão autenticada.
+
+MODELO E LIMITAÇÕES
+O classificador foi treinado com 528 pares sintéticos de tarefas técnicas de 22
+famílias temáticas. Foram separados 144 pares sintéticos de outras 6 famílias
+para uma verificação inicial. A amostra não representa o Moodle real e não
+permite afirmar uma taxa de precisão em produção. Não é um LLM generativo.
+Usa oito atributos de sobreposição lexical e termos distintivos entre textos.
+Pode falhar em paráfrases, textos curtos ou materiais com vocabulário muito
+parecido. Abstenção conservadora: escore mínimo 0,80, margem mínima 0,35
+em relação ao segundo candidato e pelo menos três termos exclusivos compartilhados.
+O escore não é uma probabilidade calibrada. Toda sugestão precisa de revisão humana.
+Os arquivos candidatos são mantidos e a ambiguidade fica registrada para revisão.
+
+CONFERÊNCIA E RELATÓRIOS
+Em Correções > Enviar, a prévia mostra campos indisponíveis ou bloqueados e o
+estado do fluxo de avaliação quando estiver visível no Moodle. A conferência
+do valor gravado e a liberação pelo fluxo Moodle aparecem separadamente.
+
+No menu de Correções, use “Conferir lote interrompido” se a aba for fechada
+durante o salvamento. Cada conferência é registrada antes do envio e pode ser
+retomada por até 8 horas, na mesma sessão do Chrome e conta Moodle. Os valores
+esperados ficam temporariamente no armazenamento de sessão da extensão e
+a releitura não envia alterações. Conferências resolvidas são removidas.
+
+Os relatórios de notas incluem a conclusão das atividades, quando a página
+nativa está acessível. “Conclusão indisponível” e “Não verificado” preservam
+a diferença entre falta de informação e atividade pendente.
+
+Os pacotes de correção novos usam nomes internos curtos. O manifesto aponta
+para os mesmos caminhos que aparecem no ZIP.
+
+VALIDAÇÃO
+Execute node --test tests/*.cjs para rodar os testes locais de diagnóstico,
+correção em lote, conferência de datas, downloads, paginação e compatibilidade HTML.
+O teste dos HTMLs usa Chrome ou Chromium. Se necessário, configure CHROME_PATH.
+Sintaxe de todos os scripts JS/MJS e caminhos de módulos verificados.
+Testes locais de seleção, empate, ambiguidade, entrada inválida e autorização
+por origem passaram com a API Chrome simulada em Node.js. Não foi possível
+validar a instalação completa ou operações autenticadas no Moodle. O botão
+radial foi testado no Chromium com dados simulados, incluindo progresso,
+pausa, concorrência, resultados e navegação entre grupos. Teste no seu Chrome
+e em uma atividade Moodle real antes de uso operacional.
+
+Na versão 0.7.6, os três ícones de Relatórios foram verificados no Chromium
+em uma página simulada: menu, distinção visual, correspondência com o botão
+principal e progresso percentual. O Moodle autenticado não foi testado.
+
+LOGS TÉCNICOS — APENAS PARA DESENVOLVIMENTO
+Não há botão ou página de Diagnóstico. A instrumentação continua ativa em
+segundo plano. Os eventos permanecem em chrome.storage.local, na chave
+senai.diagnostics.v1 (a mesma da versão 0.7.7). Esse é o armazenamento
+persistente da extensão, não o window.localStorage do Moodle: service workers
+Manifest V3 não possuem acesso à API window.localStorage.
+
+Para consultar: chrome://extensions > SENAI > service worker (Inspecionar)
+> Console. Execute:
+(await chrome.storage.local.get('senai.diagnostics.v1'))['senai.diagnostics.v1']
+
+Para copiar o JSON completo:
+copy(JSON.stringify((await chrome.storage.local.get('senai.diagnostics.v1'))['senai.diagnostics.v1'] ?? [], null, 2))
+
+Para apagar apenas os logs, quando nenhuma operação estiver em andamento:
+await chrome.storage.local.remove('senai.diagnostics.v1')
+
+O histórico local registra etapas de importação individual e em lote,
+consultas, tentativas de envio, conferências, cancelamentos e resultados das
+outras funções. Não há envio externo nem coleta de nomes, notas, feedbacks,
+conteúdo de arquivos, URLs completas ou tokens. IDs de atividades e abas
+podem aparecer. Revise o JSON antes de compartilhar. Limite de 3.000 eventos,
+com descarte dos eventos com mais de 14 dias na próxima gravação.
+Atualize a extensão na mesma pasta e recarregue as abas Moodle para manter
+o histórico e remover o botão antigo. Desinstalar pode apagar os dados locais.
+Se a última etapa foi tentativa de envio e não houve conferência, não reenvie
+automaticamente: confira primeiro no Moodle.
+
+Validação 0.7.8: testes Node.js com API Chrome simulada, incluindo remoção
+das mensagens do painel, persistência, retenção, concorrência, privacidade e
+proteção contra repetição do envio. Moodle autenticado não testado.

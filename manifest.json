@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "SENAI",
+  "short_name": "SENAI",
+  "version": "0.7.11",
+  "description": "Ferramentas SENAI no Moodle: corre\u00e7\u00f5es, datas, relat\u00f3rios e verifica\u00e7\u00e3o por nota de corte com exporta\u00e7\u00e3o de enunciados e respostas.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "tabs",
+    "downloads",
+    "alarms",
+    "scripting",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://ead.senai.br/*",
+    "https://ead.fieg.com.br/*"
+  ],
+  "action": {
+    "default_title": "SENAI"
+  },
+  "background": {
+    "service_worker": "modules-background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://ead.fieg.com.br/*",
+        "https://ead.senai.br/*"
+      ],
+      "js": [
+        "src/diagnostics/client.js",
+        "radial.js"
+      ],
+      "css": [
+        "radial.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

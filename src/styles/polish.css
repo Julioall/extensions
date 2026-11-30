@@ -1,0 +1,148 @@
+/* SENAI UI 0.5.16 — refinamento visual, limitado aos componentes da extensão.
+   Espaçamentos na escala 8px; estados continuam visíveis sem depender só da cor. */
+.imn-root, .imn-badge, .imn-launcher {
+  --primary: #126c93;
+  --primary-dark: #0d5778;
+  --imn-on-primary: #fff;
+  --ink: #192734;
+  --muted: #586776;
+  --surface: #fff;
+  --surface2: #f7f9fb;
+  --border: #e3e9ee;
+  --border-strong: #acbbc5;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow: 0 20px 56px rgba(21, 40, 56, .14);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+}
+.imn-root :is(button, input, textarea, select, summary, a):focus-visible {
+  outline: 3px solid var(--primary); outline-offset: 3px;
+}
+/* Modais: contexto primeiro; ação principal no final; detalhes no segundo nível. */
+.imn-root .imn-dialog {
+  width: min(1040px, 100%); padding: 32px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.imn-root .imn-dialog > * + * { margin-top: 24px; }
+.imn-root .imn-head { align-items: flex-start; gap: 16px; padding-bottom: 0; border: 0; }
+.imn-root .imn-head h2 {
+  font-size: clamp(20px, 2.2vw, 26px); line-height: 1.25;
+  font-weight: 720; letter-spacing: -.02em; color: var(--ink);
+}
+.imn-root .imn-title-group > p { max-width: 68ch; margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.imn-root .imn-close { display: grid; place-items: center; width: 40px; height: 40px; min-width: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.imn-root .imn-close:hover { background: var(--surface2); color: var(--ink); }
+.imn-root .imn-dialog-kicker { margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 700; }
+/* Ações padronizadas: uma primária vibrante, secundárias neutras. */
+.imn-root .imn-btn, .imn-root .imn-file, .imn-root .imn-pill {
+  min-height: 40px; padding: 8px 16px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--ink); font-size: 14px; line-height: 1.4; font-weight: 600;
+}
+.imn-root .imn-btn:hover:not(:disabled), .imn-root .imn-pill:hover:not([aria-pressed="true"]) {
+  background: var(--surface2); border-color: var(--border-strong); color: var(--ink);
+}
+.imn-root .imn-btn.imn-primary { background: var(--primary); color: var(--imn-on-primary); border-color: var(--primary); }
+.imn-root .imn-btn.imn-primary:hover:not(:disabled) { background: var(--primary-dark); border-color: var(--primary-dark); color: var(--imn-on-primary); }
+.imn-root .imn-btn.imn-icon-button,
+.imn-toolbar .imn-bar-row > .imn-icon-button {
+  display: inline-flex; width: 40px; height: 40px; min-width: 40px; min-height: 40px;
+  padding: 0; flex: 0 0 40px; justify-content: center; align-items: center;
+}
+.imn-root .imn-pill[aria-pressed="true"] { background: var(--surface2); border-color: var(--border-strong); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.imn-root .imn-actions, .imn-root .imn-options, .imn-root .imn-foot { gap: 8px 16px; }
+.imn-root .imn-foot { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+/* Campos e tabelas com padding consistente e leitura por linhas. */
+.imn-root .imn-input { min-height: 40px; padding: 8px 12px; border-color: var(--border-strong); border-radius: 8px; }
+.imn-root .imn-input-feedback { min-height: 64px; }
+.imn-root .imn-file { flex-wrap: wrap; padding: 12px 16px; gap: 8px; }
+.imn-root .imn-import-actions { padding: 0; border: 0; }
+.imn-root .imn-import-actions .imn-file { padding: 16px; border: 1px dashed var(--border-strong); }
+.imn-root .imn-preview-heading { margin-top: 24px; gap: 16px; }
+.imn-root .imn-preview-heading h3 { font-size: 18px; line-height: 1.35; font-weight: 700; }
+.imn-root .imn-table-wrap { max-height: 50dvh; border: 1px solid var(--border); border-radius: 12px; }
+.imn-root .imn-table :is(th,td) { padding: 12px 16px; border-bottom-color: var(--border); }
+.imn-root .imn-table th { padding-block: 16px; font-size: 12px; font-weight: 700; background: var(--surface2); color: var(--muted); }
+.imn-root .imn-table tbody tr:hover { background: var(--surface2); }
+/* Progressiva: detalhamento após o fluxo essencial, sem esconder as decisões críticas. */
+.imn-root :is(.imn-help,.imn-advanced) { margin-top: 16px; border-top: 0; }
+.imn-root :is(.imn-help,.imn-advanced,.imn-warning-details,.imn-result-details) > summary { width: fit-content; min-height: 32px; padding: 8px 0; color: var(--muted); font-weight: 600; }
+.imn-root :is(.imn-help,.imn-advanced)[open] > summary { color: var(--ink); }
+.imn-root .imn-details-content { padding: 16px 0 0 16px; gap: 12px 16px; }
+.imn-root .imn-options label { gap: 8px; padding: 8px; }
+.imn-root .imn-journey { margin: 16px 0; }
+.imn-root .imn-journey-step { min-height: 56px; gap: 8px; padding: 12px 16px; }
+/* Grupos com fundo suave — sem caixas de cor chamativa. */
+.imn-root .imn-counts { gap: 8px; margin: 16px 0; }
+.imn-root .imn-count { padding: 8px 12px; border: 0; background: var(--surface2); color: var(--muted); border-radius: 8px; }
+.imn-root .imn-count b { font-size: 20px; font-weight: 750; }
+.imn-root .imn-act { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; }
+.imn-root .imn-act-head { min-height: 56px; padding: 16px; background: var(--surface2); gap: 8px 16px; }
+.imn-root .imn-act-body { padding: 16px; }
+.imn-root .imn-step { padding: 16px; background: var(--surface2); border-color: var(--border); border-radius: 12px; }
+.imn-root .imn-learner-list { border-color: var(--border); border-radius: 12px; }
+.imn-root .imn-learner-row { padding: 16px; gap: 16px; border-color: var(--border); }
+.imn-root .imn-learner-row:hover { background: var(--surface2); }
+.imn-root .imn-learner-meta { margin-top: 8px; gap: 4px 16px; }
+.imn-root .imn-learner-edit-fields { margin: 16px 0; gap: 16px; }
+.imn-root .imn-selection-toolbar { margin: 16px 0; gap: 8px; }
+.imn-root .imn-result-message { padding: 16px 24px; background: var(--surface2); border-color: var(--border); }
+.imn-root .imn-result-stats > div { padding: 16px; }
+.imn-root .imn-package-item { min-height: 56px; padding: 16px; gap: 16px; }
+.imn-root .imn-package-actions { padding-top: 16px; margin-top: 16px; }
+.imn-root .imn-package-progress { padding: 16px; }
+/* O menu de consulta do curso permanece pequeno, sem competir com o Moodle. */
+.imn-root.imn-bar.imn-toolbar { padding: 0; margin: 8px 0 16px; }
+.imn-toolbar .imn-bar-row { gap: 8px; }
+.imn-toolbar .imn-radar-status { margin-top: 8px; }
+/* Busca por categorias também recebe as mesmas proporções e cores. */
+.imn-multi-overlay { padding: 16px; font-family: "Segoe UI", system-ui, sans-serif; }
+.imn-multi-panel { width: min(600px,100%); padding: 32px; gap: 16px; border-radius: 16px; border: 1px solid #e3e9ee; box-shadow: 0 20px 56px rgba(21,40,56,.17); }
+.imn-multi-head h2 { font-size: 22px; line-height: 1.25; }
+.imn-multi-x { width: 40px; height: 40px; border-radius: 8px; }
+.imn-multi-label { margin-top: 8px; font-size: 14px; }
+.imn-multi-input { min-height: 104px; padding: 16px; border-radius: 8px; border-color: #acbbc5; font: 14px/1.5 "Segoe UI",system-ui,sans-serif; }
+.imn-multi-footer { margin-top: 16px; gap: 8px; }
+.imn-multi-footer button { min-height: 40px; padding: 8px 16px; border-radius: 8px; font-weight: 600; }
+.imn-multi-primary { background: #126c93; border-color: #126c93; }
+.imn-multi-primary:hover:not(:disabled) { background: #0d5778; border-color: #0d5778; }
+.imn-multi-secondary { background: #fff; color: #192734; border-color: #e3e9ee; }
+.imn-multi-progress { padding-top: 16px; gap: 8px; }
+.imn-multi-logline { padding: 8px 12px; border-radius: 8px; }
+@media (max-width: 680px) {
+  .imn-root .imn-dialog { padding: 16px; }
+  .imn-root .imn-dialog > * + * { margin-top: 16px; }
+  .imn-root .imn-head h2 { font-size: 20px; }
+  .imn-root .imn-learner-row { padding: 12px; gap: 8px; }
+  .imn-multi-panel { padding: 16px; }
+}
+@media (prefers-color-scheme: dark) {
+  .imn-root, .imn-badge, .imn-launcher {
+    --primary: #6bbddd; --primary-dark: #91d0e9; --imn-on-primary: #102b3a;
+    --ink: #f1f5f7; --muted: #bdcbd4; --surface: #20323d;
+    --surface2: #273c48; --border: #3c515d; --border-strong: #718a98;
+    --shadow: 0 20px 56px rgba(0,0,0,.3);
+  }
+  .imn-multi-panel { background: #20323d; color: #f1f5f7; border-color: #3c515d; }
+  .imn-multi-input { background: #172731; color: #f1f5f7; border-color: #718a98; }
+  .imn-multi-secondary { background: #273c48; color: #f1f5f7; border-color: #3c515d; }
+  .imn-multi-hint, .imn-multi-status { color: #bdcbd4 !important; }
+  .imn-multi-logline { background: #273c48; color: #f1f5f7; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .imn-root *, .imn-multi-overlay * { animation: none !important; transition: none !important; }
+}
+
+/* Respeitar também o seletor de tema escuro do Moodle, mesmo com sistema claro. */
+[data-bs-theme="dark"] :is(.imn-root, .imn-badge, .imn-launcher) {
+  --primary: #6bbddd; --primary-dark: #91d0e9; --imn-on-primary: #102b3a;
+  --ink: #f1f5f7; --muted: #bdcbd4; --surface: #20323d;
+  --surface2: #273c48; --border: #3c515d; --border-strong: #718a98;
+  --shadow: 0 20px 56px rgba(0,0,0,.3);
+}
+[data-bs-theme="dark"] .imn-multi-panel {background:#20323d;color:#f1f5f7;border-color:#3c515d}
+[data-bs-theme="dark"] .imn-multi-input {background:#172731;color:#f1f5f7;border-color:#718a98}
+[data-bs-theme="dark"] .imn-multi-secondary {background:#273c48;color:#f1f5f7;border-color:#3c515d}
