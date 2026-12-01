@@ -63,9 +63,8 @@ retomada por até 8 horas, na mesma sessão do Chrome e conta Moodle. Os valores
 esperados ficam temporariamente no armazenamento de sessão da extensão e
 a releitura não envia alterações. Conferências resolvidas são removidas.
 
-Os relatórios de notas incluem a conclusão das atividades, quando a página
-nativa está acessível. “Conclusão indisponível” e “Não verificado” preservam
-a diferença entre falta de informação e atividade pendente.
+Os relatórios de notas mostram o último acesso e a nota total de cada UC
+selecionada.
 
 Os pacotes de correção novos usam nomes internos curtos. O manifesto aponta
 para os mesmos caminhos que aparecem no ZIP.

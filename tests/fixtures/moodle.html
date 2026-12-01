@@ -19,9 +19,26 @@
   <section class="block_meuscursos">
     <div id="dn-test" data-region="courses-view" data-grouping="all">
       <div class="dashboard-card" data-course-id="201">
-        <a href="/course/view.php?id=201"><span class="course-card-title">UC de teste DN</span></a>
+        <a href="/course/view.php?id=201"><span class="course-card-title">
+          <span class="multiline" title="UC de teste DN"><span class="sr-only">UC de teste DN</span><span aria-hidden="true">UC de teste…</span></span>
+        </span></a>
       </div>
       <div class="dashboard-card d-none" data-course-id="202"><a href="/course/view.php?id=202">Cartão oculto</a></div>
+    </div>
+  </section>
+</template>
+
+<template id="cursos-dn-lista">
+  <section class="block_meuscursos">
+    <div id="dn-list-test" data-region="courses-view">
+      <div class="course-listitem" data-region="course-content" data-course-id="201">
+        <a class="aalink coursename" href="/course/view.php?id=201">
+          <span data-region="favourite-icon"><span class="sr-only">Curso é favorito</span></span>
+          <span class="sr-only">Nome do curso</span>
+          UC de teste DN
+          <span class="imn-badge">Verificando…</span>
+        </a>
+      </div>
     </div>
   </section>
 </template>
@@ -85,20 +102,4 @@
     </tbody></table>
     <label><input name="quickgrading" type="checkbox" checked>Avaliação rápida</label>
   </form>
-</template>
-
-<!-- Estrutura complementar baseada no relatório nativo Moodle. -->
-<template id="conclusao">
-  <table id="completion-progress">
-    <thead><tr><th>Participante</th><th class="completion-header"><a href="/mod/assign/view.php?id=401" title="Atividade A">Atividade A</a></th>
-      <th class="completion-header"><a href="/mod/quiz/view.php?id=402" title="Atividade B">Atividade B</a></th></tr></thead>
-    <tbody>
-      <tr><th scope="row"><a href="/user/view.php?id=501&amp;course=201">Estudante A</a></th>
-        <td class="completion-progresscell"><img data-pix="i/completion-auto-pass" alt="Concluída"></td>
-        <td class="completion-progresscell"><img data-pix="i/completion-manual-n" alt="Pendente"></td></tr>
-      <tr><th scope="row"><a href="/user/view.php?id=502&amp;course=201">Estudante B</a></th>
-        <td class="completion-progresscell"><img data-pix="i/completion-auto-fail" alt="Sem aprovação"></td>
-        <td class="completion-progresscell"><img alt="Ícone desconhecido"></td></tr>
-    </tbody>
-  </table>
 </template>

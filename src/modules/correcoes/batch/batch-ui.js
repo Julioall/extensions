@@ -49,7 +49,19 @@
     let recoveryMessage = '';
     const account = doc.querySelector('#nav-notification-popover-container[data-userid]')?.dataset.userid
       || doc.querySelector('.usermenu a[href*="/user/profile.php?id="]')?.href.match(/[?&]id=(\d+)/)?.[1];
+    const reloadMessage = 'A conexão com a extensão foi encerrada. Recarregue esta aba do Moodle (F5) antes de continuar.';
+    function extensionContextReady() {
+      try { return Boolean(win.chrome?.runtime?.id); }
+      catch (_) { return false; }
+    }
+    function requireExtensionContext() {
+      if (extensionContextReady()) return true;
+      state.error = reloadMessage;
+      open();
+      return false;
+    }
     async function recoveryRequest(action, data = {}) {
+      if (!extensionContextReady()) throw Error(reloadMessage);
       if (!account) throw Error('A página não identificou a conta do Moodle.');
       const result = await win.chrome.runtime.sendMessage({ type:'senai:batch-recovery', action, account, ...data });
       if (!result?.ok) throw Error(result?.error || 'Armazenamento de conferência indisponível.');
@@ -127,6 +139,7 @@
     rootEl.append(picker);
     const pickFile = () => {
       if (recoveryBusy || ['running','loading','reading'].includes(state.phase)) return;
+      if (!requireExtensionContext()) return;
       picker.value = '';
       if(['preview','confirm'].includes(state.phase)&&operation)trace('cancelled',{reason:'user_cancel'});
       newOperation();
@@ -135,6 +148,7 @@
     };
     picker.addEventListener('cancel',()=>trace('file_cancelled',{reason:'user_cancel'}));
     picker.addEventListener('change', async () => {
+      if (!requireExtensionContext()) return;
       const file = picker.files?.[0];
       if (!file) return;
       state.split=null;
@@ -344,9 +358,14 @@
       })).filter(job => job.expected.length);
     }
 
-    const beforeUnload = e => { e.preventDefault(); e.returnValue = ''; };
+    const beforeUnload = e => {
+      if (win.navigator.userActivation?.hasBeenActive === false) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
 
     async function start() {
+      if (!requireExtensionContext()) return;
       const jobs = buildJobs();
       if (!jobs.length) {trace("error",{reason:"no_selection"});return;}
       if(state.phase==='preview'||state.phase==='confirm')trace("finish",{outcome:"success"});
@@ -447,76 +466,96 @@
     }
     function learnerRows() {
       const results = new Map((state.outcome?.results || []).map(r => [String(r.cmid), r]));
-      const rows = [];
-      for (const a of state.activities) for (const item of (a.plan?.items || [])) {
-        if (!item.row || (!item.changes?.length && item.status !== 'blocked')) continue;
-        const key = selectKey(a,item), eligible = item.status === 'ready';
-        const checked = selected(a,item);
-        const isPreview = state.phase === 'preview' || state.phase === 'confirm';
-        const editing = isPreview && state.editing.has(key);
-        const res = results.get(String(a.cmid));
-        const fields = (res?.fields || []).filter(f => String(f.userId) === String(item.row.userId));
-        const active = state.phase === 'running' && state.progress.some(p => String(p.cmid) === String(a.cmid) && p.status === 'active');
-        // There is no confirmed save until the independent Moodle readback
-        // confirms each field; unknown is attention, divergence is error.
-        let tone = 'wait', label = 'Aguardando';
-        if (isPreview) {
-          tone = !eligible ? 'attention' : checked ? 'wait' : 'excluded';
-          label = !eligible ? 'Atenção' : checked ? 'Selecionado' : 'Não enviar';
-        } else if (state.excluded.has(key)) {
-          tone = 'excluded'; label = 'Não enviado';
-        } else if (!res) {
-          tone = active ? 'running' : 'wait'; label = active ? 'Enviando…' : 'Aguardando';
-        } else if (fields.length && fields.every(f => f.status === 'conferido')) {
-          tone = 'ok'; label = 'Corrigido';
-        } else if (fields.some(f => f.status === 'divergente') || res.outcome === 'divergente' || res.outcome === 'nao_lancada') {
-          tone = 'error'; label = 'Erro';
-        } else { tone = 'attention'; label = 'Atenção'; }
+      const courses = new Map();
+      for (const a of state.activities) {
+        const rows = [];
+        for (const item of (a.plan?.items || [])) {
+          if (!item.row || (!item.changes?.length && item.status !== 'blocked')) continue;
+          const key = selectKey(a,item), eligible = item.status === 'ready';
+          const checked = selected(a,item);
+          const isPreview = state.phase === 'preview' || state.phase === 'confirm';
+          const editing = isPreview && state.editing.has(key);
+          const res = results.get(String(a.cmid));
+          const fields = (res?.fields || []).filter(f => String(f.userId) === String(item.row.userId));
+          const active = state.phase === 'running' && state.progress.some(p => String(p.cmid) === String(a.cmid) && p.status === 'active');
+          // There is no confirmed save until the independent Moodle readback
+          // confirms each field; unknown is attention, divergence is error.
+          let tone = 'wait', label = 'Aguardando';
+          if (isPreview) {
+            tone = !eligible ? 'attention' : checked ? 'wait' : 'excluded';
+            label = !eligible ? 'Atenção' : checked ? 'Selecionado' : 'Não enviar';
+          } else if (state.excluded.has(key)) {
+            tone = 'excluded'; label = 'Não enviado';
+          } else if (!res) {
+            tone = active ? 'running' : 'wait'; label = active ? 'Enviando…' : 'Aguardando';
+          } else if (fields.length && fields.every(f => f.status === 'conferido')) {
+            tone = 'ok'; label = 'Corrigido';
+          } else if (fields.some(f => f.status === 'divergente') || res.outcome === 'divergente' || res.outcome === 'nao_lancada') {
+            tone = 'error'; label = 'Erro';
+          } else { tone = 'attention'; label = 'Atenção'; }
 
-        const grade = item.changes.find(c => c.field === 'grade');
-        const feedback = item.changes.find(c => c.field === 'feedback');
-        const name = item.row.name || String(item.row.userId);
-        const body = h(doc,'div',{class:'imn-learner-body'},
-          h(doc,'div',{class:'imn-learner-head'}, h(doc,'strong',{},name),
-            h(doc,'span',{class:`imn-learner-label imn-learner-label-${tone}`},label)));
-        if (editing) {
-          const record = item.record;
-          const gradeInput = h(doc,'input',{type:'text',inputmode:'decimal',class:'imn-input imn-learner-input-grade',
-            'aria-label':`Nota de ${name}`, disabled:Boolean(item.row.gradeIssue), value: record.grade.empty ? '' : record.notaRaw,
-            onchange:e => onEdit(a,item,'grade',e.target)});
-          const feedbackInput = h(doc,'textarea',{rows:'2',class:'imn-input imn-learner-input-feedback',
-            'aria-label':`Feedback de ${name}`,disabled:Boolean(item.row.feedbackIssue),onchange:e => onEdit(a,item,'feedback',e.target)},record.feedback||'');
-          body.append(h(doc,'div',{class:'imn-learner-edit-fields'},
-            h(doc,'label',{},'Nota',gradeInput),h(doc,'label',{},'Feedback',feedbackInput)));
-        } else {
-          body.append(h(doc,'div',{class:'imn-learner-meta'},
-            h(doc,'span',{},`Nota: ${grade?.to ?? (item.record.grade.empty ? '—' : item.record.notaRaw)}`),
-            h(doc,'span',{class:'imn-feedback-preview',title:feedback?.to ?? item.record.feedback ?? ''},
-              `Feedback: ${feedback?.to ?? item.record.feedback ?? '—'}`)));
+          const grade = item.changes.find(c => c.field === 'grade');
+          const feedback = item.changes.find(c => c.field === 'feedback');
+          const name = item.row.name || String(item.row.userId);
+          const body = h(doc,'div',{class:'imn-learner-body'},
+            h(doc,'div',{class:'imn-learner-head'}, h(doc,'strong',{},name),
+              h(doc,'span',{class:`imn-learner-label imn-learner-label-${tone}`},label)));
+          const submission = item.row.submissionUrl;
+          body.append(h(doc,'a',{class:'imn-learner-link',href:submission || a.info.url,target:'_blank',
+            rel:'noopener noreferrer','aria-label':submission ? `Conferir entrega de ${name} no Moodle` : `Abrir lista de envios de ${a.info.name} no Moodle`},
+            submission ? 'Conferir entrega' : 'Lista de envios'));
+          if (editing) {
+            const record = item.record;
+            const gradeInput = h(doc,'input',{type:'text',inputmode:'decimal',class:'imn-input imn-learner-input-grade',
+              'aria-label':`Nota de ${name}`, disabled:Boolean(item.row.gradeIssue), value: record.grade.empty ? '' : record.notaRaw,
+              onchange:e => onEdit(a,item,'grade',e.target)});
+            const feedbackInput = h(doc,'textarea',{rows:'2',class:'imn-input imn-learner-input-feedback',
+              'aria-label':`Feedback de ${name}`,disabled:Boolean(item.row.feedbackIssue),onchange:e => onEdit(a,item,'feedback',e.target)},record.feedback||'');
+            body.append(h(doc,'div',{class:'imn-learner-edit-fields'},
+              h(doc,'label',{},'Nota',gradeInput),h(doc,'label',{},'Feedback',feedbackInput)));
+          } else {
+            body.append(h(doc,'div',{class:'imn-learner-meta'},
+              h(doc,'span',{},`Nota: ${grade?.to ?? (item.record.grade.empty ? '—' : item.record.notaRaw)}`),
+              h(doc,'span',{class:'imn-feedback-preview',title:feedback?.to ?? item.record.feedback ?? ''},
+                `Feedback: ${feedback?.to ?? item.record.feedback ?? '—'}`)));
+          }
+          if (isPreview) body.append(h(doc,'div',{class:'imn-learner-notes'},...notes(item),
+            ...item.skipped.filter(skip => skip.blocked).map(skip => h(doc,'div',{class:'imn-reason'},
+              `${skip.field === 'grade' ? 'Nota' : 'Feedback'}: ${skip.reason}`))));
+          if (tone === 'error' || (tone === 'attention' && res)) {
+            const details = h(doc,'details',{class:'imn-learner-details'},
+              h(doc,'summary',{},'Ver motivo'),h(doc,'div',{},res.message || 'A confirmação no Moodle está incompleta.'));
+            for(const f of fields.filter(f=>f.status!=='conferido'))
+              details.append(h(doc,'div',{},`${f.field==='grade'?'Nota':'Feedback'}: ${f.reason||f.status} · Moodle: ${f.after||'(não localizado)'}`));
+            body.append(details);
+          }
+          const prefix=[];
+          if (isPreview) prefix.push(h(doc,'input',{type:'checkbox',class:'imn-learner-select',
+            'aria-label':`Enviar nota e feedback de ${name}`,checked,disabled:!eligible,
+            onchange:e=>{ if(e.target.checked)state.excluded.delete(key);else state.excluded.add(key);rerenderListPreserveScroll(); }}));
+          prefix.push(h(doc,'span',{class:`imn-learner-status imn-learner-${tone}`,'aria-label':label},
+            tone==='ok'?'✓':tone==='error'?'!':tone==='attention'?'!':tone==='running'?'◌':'·'));
+          const suffix = isPreview && editable(item) ? h(doc,'button',{type:'button',class:'imn-btn imn-learner-edit',
+            'aria-label':(editing?'Concluir edição de ':'Editar nota e feedback de ')+name,
+            onclick:()=>{if(editing)state.editing.delete(key);else state.editing.add(key);rerenderListPreserveScroll();}},
+            editing?'Concluir':'Editar') : null;
+          rows.push(h(doc,'div',{class:`imn-learner-row imn-learner-row-${tone}`,role:'listitem'},...prefix,body,suffix));
         }
-        if (isPreview) body.append(h(doc,'div',{class:'imn-learner-notes'},...notes(item),
-          ...item.skipped.filter(skip => skip.blocked).map(skip => h(doc,'div',{class:'imn-reason'},
-            `${skip.field === 'grade' ? 'Nota' : 'Feedback'}: ${skip.reason}`))));
-        if (tone === 'error' || (tone === 'attention' && res)) {
-          const details = h(doc,'details',{class:'imn-learner-details'},
-            h(doc,'summary',{},'Ver motivo'),h(doc,'div',{},res.message || 'A confirmação no Moodle está incompleta.'));
-          for(const f of fields.filter(f=>f.status!=='conferido'))
-            details.append(h(doc,'div',{},`${f.field==='grade'?'Nota':'Feedback'}: ${f.reason||f.status} · Moodle: ${f.after||'(não localizado)'}`));
-          body.append(details);
-        }
-        const prefix=[];
-        if (isPreview) prefix.push(h(doc,'input',{type:'checkbox',class:'imn-learner-select',
-          'aria-label':`Enviar nota e feedback de ${name}`,checked,disabled:!eligible,
-          onchange:e=>{ if(e.target.checked)state.excluded.delete(key);else state.excluded.add(key);rerenderListPreserveScroll(); }}));
-        prefix.push(h(doc,'span',{class:`imn-learner-status imn-learner-${tone}`,'aria-label':label},
-          tone==='ok'?'✓':tone==='error'?'!':tone==='attention'?'!':tone==='running'?'◌':'·'));
-        const suffix = isPreview && editable(item) ? h(doc,'button',{type:'button',class:'imn-btn imn-learner-edit',
-          'aria-label':(editing?'Concluir edição de ':'Editar nota e feedback de ')+name,
-          onclick:()=>{if(editing)state.editing.delete(key);else state.editing.add(key);rerenderListPreserveScroll();}},
-          editing?'Concluir':'Editar') : null;
-        rows.push(h(doc,'div',{class:`imn-learner-row imn-learner-row-${tone}`,role:'listitem'},...prefix,body,suffix));
+        if (!rows.length) continue;
+        const courseName = a.info.course || 'Unidade curricular não identificada';
+        const courseKey = a.info.courseId || courseName;
+        if (!courses.has(courseKey)) courses.set(courseKey, { name:courseName, activities:[] });
+        const activityUrl = new URL(a.info.url);
+        activityUrl.search = new URLSearchParams({ id:a.cmid });
+        courses.get(courseKey).activities.push(h(doc,'section',{class:'imn-learner-activity'},
+          h(doc,'header',{class:'imn-learner-activity-head'},
+            h(doc,'h4',{},a.info.name || `Atividade ${a.cmid}`),
+            h(doc,'a',{class:'imn-learner-link',href:activityUrl.href,target:'_blank',rel:'noopener noreferrer'},'Abrir atividade no Moodle')),
+          h(doc,'div',{role:'list','aria-label':a.info.name || `Atividade ${a.cmid}`},...rows)));
       }
-      return h(doc,'div',{class:'imn-learner-list',role:'list','aria-label':'Notas e feedbacks'},...rows);
+      return h(doc,'div',{class:'imn-learner-list','aria-label':'Notas e feedbacks'},
+        ...[...courses.values()].map(course => h(doc,'section',{class:'imn-learner-course'},
+          h(doc,'h3',{class:'imn-learner-course-head'},course.name),...course.activities)));
     }
 
     function renderMain() {
@@ -549,7 +588,7 @@
         if(failed.length)parts.push(h(doc,'div',{class:'imn-alert',role:'alert'},h(doc,'strong',{},`${failed.length} atividade(s) não puderam ser lidas:`),...failed.map(a=>h(doc,'div',{},`Atividade ${a.cmid}: ${a.error}`))));
         parts.push(learnerRows());
         const foot = [];
-        foot.push(h(doc, 'button', { type: 'button', class: 'imn-btn imn-primary imn-confirm', disabled: chosenFields() === 0, onclick: start }, `Confirmar ${plural(chosenFields(), 'alteração', 'alterações')}`));
+        foot.push(h(doc, 'button', { type: 'button', class: 'imn-btn imn-primary imn-confirm', disabled: chosenFields() === 0 || Boolean(state.error), onclick: start }, `Confirmar ${plural(chosenFields(), 'alteração', 'alterações')}`));
         foot.push(h(doc, 'button', { type: 'button', class: 'imn-btn', onclick: close }, 'Cancelar'));
         parts.push(h(doc, 'div', { class: 'imn-foot' }, ...foot));
       }
@@ -585,6 +624,7 @@
 
     // Confere novamente SEM repetir POST e sem reaproveitar iframe, DOM ou cache.
     async function recheckResults() {
+      if (!requireExtensionContext()) return;
       if (state.reconciling || !state.outcome) return;
       state.reconciling = true;
       newOperation();trace('start',{total:state.outcome.results.length});
@@ -628,6 +668,7 @@
     }
 
     async function retryVerifiedFailures() {
+      if (!requireExtensionContext()) return;
       const jobs = retryCandidates();
       if (!jobs.length || state.reconciling || !state.retryConfirm) return;
       state.retryConfirm = false;
@@ -671,6 +712,7 @@
     }
 
     async function continuePending() {
+      if (!requireExtensionContext()) return;
       if (!state.outcome || state.reconciling) return;
       const undone = new Set(state.outcome.results.filter(r => r.outcome === 'nao_executada').map(r => String(r.cmid)));
       const jobs = state.outcome.jobs.filter(j => undone.has(String(j.cmid)));

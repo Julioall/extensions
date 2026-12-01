@@ -66,7 +66,21 @@
     if(actualUrl.origin!==new URL(job.url).origin||actualUrl.searchParams.get("id")!==new URL(job.url).searchParams.get("id")){out.message="O Moodle redirecionou para outra atividade ou página; nada foi salvo.";trace("edit_ready",{reason:"redirect",redirected:true});return out;}
     const ready = M.readiness(idoc, { href: actualUrl.href });
     trace("edit_ready", {hasTable:ready.hasTable,quickEnabled:ready.quickEnabled,hasQuickOption:ready.hasQuickOption,gradeCount:ready.gradeCount,feedbackCount:ready.feedbackCount,...(!ready.ok?globalThis.SenaiLog?.classify(ready.problem):{})});
-    if (!ready.ok) { out.message = ready.problem; out.diagnostic.observations.push(ready.problem); return out; }
+    if (!ready.ok) {
+      out.message = ready.problem;
+      out.diagnostic.observations.push(ready.problem);
+      if (ready.isGrading && !ready.hasTable && fetchDoc && job.expected.length) {
+        trace('verify_start', { fields: job.expected.length });
+        const check = await IMN.reconcile.verifySaved(job, job.expected, { fetchDoc, governor, trace });
+        out.fields = check.fields;
+        out.diagnostic.verificationUrls = check.urls;
+        out.outcome = check.outcome === 'conferido' ? 'conferido' : 'nao_verificada';
+        out.message = check.outcome === 'conferido'
+          ? 'Os valores esperados já constam no Moodle. Nenhum envio foi feito nesta tentativa.'
+          : `${ready.problem} ${check.message}`;
+      }
+      return out;
+    }
 
     const fresh = IMN.plan.buildPlan(job.records, M.readRows(idoc), { decimal: M.decimalSeparator(idoc), overwriteGrade: job.overwriteGrade, overwriteFeedback: job.overwriteFeedback });
     const wanted = new Set(job.expected.map(e => keyOf(e.userId, e.field)));
@@ -169,7 +183,7 @@
     }
     // Releitura deve reconciliar TODOS os campos esperados, inclusive os que
     // foram pulados porque já estavam iguais ou mudaram desde a prévia.
-    const changes = job.expected.map(e => ({ ...e, from: before.get(keyOf(e.userId, e.field)) ?? e.retryFrom ?? '' }));
+    const changes = job.expected.map(e => ({ ...e, from: before.get(keyOf(e.userId, e.field)) ?? e.retryFrom ?? e.from }));
     if (!fetchDoc) {
       trace('verify_result',{reason:'unverified',outcome:'error'});
       out.outcome = 'nao_verificada';
@@ -216,10 +230,16 @@
           await jobTrace("activity_start",{done:i,total:jobs.length,fields:job.expected.length});
           onProgress({ type: 'start', index: i, total: jobs.length, job });
           let result;
+          const started = Date.now();
           try { result = await runJob(job, { driver, governor, fetchDoc, checkpoint, trace:jobTrace }); }
           catch (error) { jobTrace("error",log?.classify(error)); result = { cmid: job.cmid, name: job.name, outcome: 'nao_verificada', message: `Falha inesperada: ${error.message}`, diagnostic: { requestedUrl: job.url, observations: [String(error.stack || error.message)], verificationUrls: [] }, fields: job.expected.map(e => ({ ...e, from: '', after: '', status: 'nao_verificado', reason: error.message })) }; }
           results.push(result);
-          await jobTrace("activity_result",{outcome:result.outcome,fields:result.fields.length,confirmed:result.fields.filter(f=>f.status==="conferido").length,divergent:result.fields.filter(f=>f.status==="divergente").length,unverified:result.fields.filter(f=>f.status==="nao_verificado").length,...(!["conferido","sem_alteracao"].includes(result.outcome)?log?.classify(result.message):{})});
+          const details = IMN.reconcile.diagnostics(result.fields);
+          const classification = !['conferido', 'sem_alteracao'].includes(result.outcome) ? log?.classify(result.message) : {};
+          await jobTrace('activity_result', { outcome: result.outcome, fields: result.fields.length,
+            durationMs: Date.now() - started, ...details, ...classification,
+            ...(result.outcome === 'divergente' ? { reason: 'divergent' } : {})
+          });
           onProgress({ type: 'done', index: i, total: jobs.length, job, result });
           if (i < jobs.length - 1) await new Promise(r => win.setTimeout(r, gapMs));
         }

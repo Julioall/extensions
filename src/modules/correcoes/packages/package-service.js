@@ -5,7 +5,15 @@
   const ROOT_FOLDER = 'Moodle - Pendentes de correção';
   const isRecovery = name => /\b(?:reavalia[çc][aã]o|reavalia[çc][oõ]es|recupera[çc][aã]o|segunda chamada|nova tentativa|avalia[çc][aã]o substitutiva)\b/i.test(String(name || ''));
 
-  async function prepare(entries, { deps, origin, onProgress = () => {} }) {
+  function activityLabel(item) {
+    const course = item.courseName || 'Curso não identificado';
+    const activity = item.assignment.name || 'Atividade sem nome';
+    const courseId = item.courseId ? ` (curso ${item.courseId})` : '';
+    const activityId = item.assignment.assignmentId ? ` (atividade ${item.assignment.assignmentId})` : '';
+    return `${course}${courseId} › ${activity}${activityId}`;
+  }
+
+  async function prepare(entries, { deps, origin, onProgress = () => {}, trace = () => {} }) {
     let finished = 0;
     const results = new Array(entries.length);
     let cursor = 0;
@@ -21,7 +29,8 @@
             students: info.students || [], sesskey: info.sesskey, name: entry.assignment.name,
             assignmentId: entry.assignment.assignmentId } };
         } catch (error) {
-          results[index] = { failure: `${entry.assignment.name}: ${error.message}` };
+          trace(entry, 'package_prepare', { outcome: 'warning', preparationFailures: 1, ...root.SenaiLog?.classify(error) });
+          results[index] = { failure: `${activityLabel(entry)} — ${error.message}` };
         } finally { onProgress({ stage: 'prepare', done: ++finished, total: entries.length }); }
       }
     };
@@ -50,7 +59,7 @@
     return name;
   }
 
-  async function build(prepared, { deps, origin, initialErrors = [], onProgress = () => {} }) {
+  async function build(prepared, { deps, origin, initialErrors = [], onProgress = () => {}, trace = () => {} }) {
     const D = deps.downloads;
     const used = new Set();
     const parts = [];
@@ -58,13 +67,23 @@
     const manifestRows = [];
     const errors = [...initialErrors];
     let statements = 0;
-    let needsReview = 0;
+    let statementReview = 0;
+    let statementUnavailable = 0;
+    let materialDownloadFailures = 0;
+    let submissionDownloadFailures = 0;
     let attachments = 0;
     for (let i = 0; i < prepared.length; i++) {
       const item = prepared[i];
       onProgress({ stage: 'download', done: i, total: prepared.length, name: item.name });
       try {
-        const blob = await D.requestArchive(item, { origin });
+        let blob;
+        try {
+          blob = await D.requestArchive(item, { origin });
+        } catch (error) {
+          submissionDownloadFailures++;
+          trace(item, 'submission_archive', { outcome: 'warning', submissionDownloadFailures: 1, ...root.SenaiLog?.classify(error) });
+          throw error;
+        }
         const folder = packageFolder(item, D.sanitizeSegment);
         const inner = packageEntry(folder,`Envios - ${item.userIds.length} pendentes.zip`,used);
         parts.push({ name: inner, data: blob });
@@ -78,7 +97,15 @@
             audit: `Atividade: ${item.name}\nEnunciado: falha na extração\n${error.message}` };
         }
         if (detail.status === 'extraido') statements++;
-        else needsReview++;
+        if (detail.statementReview || detail.status === 'revisao_necessaria') statementReview++;
+        if (['nao_localizado','falha_na_extracao'].includes(detail.status)) statementUnavailable++;
+        materialDownloadFailures += detail.materialDownloadFailures || 0;
+        if (detail.warnings.length) trace(item, 'statement_materials', {
+          outcome: 'warning', count: detail.warnings.length,
+          statementReview: Number(Boolean(detail.statementReview || detail.status === 'revisao_necessaria')),
+          statementUnavailable: Number(['nao_localizado','falha_na_extracao'].includes(detail.status)),
+          materialDownloadFailures: detail.materialDownloadFailures || 0
+        });
         const docPaths = [];
         const roleNames = { enunciado: 'Enunciado', possivel_enunciado: 'Possivel enunciado - REVISAR',
           folha_resposta: 'Folha de resposta', orientacoes: 'Orientacoes' };
@@ -111,8 +138,8 @@
           parts.push({ name: contextPath, data: lines.join('\n') });
         }
         parts.push({ name: packageEntry(folder,'VINCULO-E-AVISOS.txt',used),
-          data: `${detail.audit}\n\nReavaliações identificadas: ${reassessments.length}\n${contextPath ? `Contexto: ${contextPath}` : 'Nenhuma reavaliação confirmada nesta coleta.'}\n` });
-        for (const message of detail.warnings) errors.push(`${item.name}: ${message}`);
+          data: `${activityLabel(item)}\nMoodle: ${item.assignment.href || 'Link indisponível'}\n\n${detail.audit}\n\nReavaliações identificadas: ${reassessments.length}\n${contextPath ? `Contexto: ${contextPath}` : 'Nenhuma reavaliação confirmada nesta coleta.'}\n` });
+        for (const message of detail.warnings) errors.push(`${activityLabel(item)} — ${message}`);
         for (const student of item.students) {
           const reavaliacao = Boolean(student.reavaliacao || recoveryActivity);
           manifestRows.push({
@@ -126,12 +153,13 @@
             contextFile: reavaliacao ? contextPath : ''
           });
         }
-      } catch (error) { errors.push(`${item.name}: ${error.message}`); }
+      } catch (error) { errors.push(`${activityLabel(item)} — ${error.message}`); }
       onProgress({ stage: 'download', done: i + 1, total: prepared.length, name: item.name });
     }
     const summary = { activities: archives.length, students: archives.reduce((n, a) => n + a.item.userIds.length, 0),
       reassessments: manifestRows.filter(r => r.tipoAvaliacao === 'Reavaliação').length,
-      statements, needsReview, attachments, errors };
+      statements, statementReview, statementUnavailable, submissionDownloadFailures, materialDownloadFailures,
+      preparationFailures:initialErrors.length, attachments, errors };
     if (!archives.length) return { blob: null, archives, summary, error: 'Nenhum envio foi baixado.' };
     if (IMN.batch) {
       const bom = value => `\ufeff${value}`;
@@ -149,5 +177,5 @@
       return { blob: null, archives, summary, error: `Falha na montagem do ZIP único: ${error.message}` };
     }
   }
-  IMN.packages = { prepare, build, ROOT_FOLDER };
+  IMN.packages = { prepare, build, activityLabel, ROOT_FOLDER };
 })(globalThis);

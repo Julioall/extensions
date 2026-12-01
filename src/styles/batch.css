@@ -73,8 +73,14 @@
   .imn-result-actions > button { justify-content: center; }
 }
 
-/* 1.6.0 — Uma lista única de correção, sem painéis técnicos. */
+/* Lista de correção por unidade curricular e atividade. */
 .imn-learner-list { max-height: min(50vh, 490px); overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.imn-learner-course + .imn-learner-course { border-top: 2px solid var(--border); }
+.imn-root .imn-dialog .imn-learner-course-head { margin:0; padding:9px 12px; background:var(--surface2); font-size:14px; }
+.imn-learner-activity + .imn-learner-activity { border-top:1px solid var(--border); }
+.imn-learner-activity-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; padding:8px 12px; border-bottom:1px solid var(--border); }
+.imn-root .imn-dialog .imn-learner-activity-head h4 { margin:0; font-size:13px; overflow-wrap:anywhere; }
+.imn-root .imn-dialog a.imn-learner-link { display:inline-block; font-size:12px; color:var(--primary); text-decoration:underline; text-underline-offset:2px; }
 .imn-learner-row { display:flex; gap: 10px; padding: 10px 12px; align-items: flex-start; border-bottom: 1px solid var(--border); }
 .imn-learner-row:last-child { border-bottom: 0; }
 .imn-learner-status { display:inline-flex; flex:none; justify-content:center; align-items:center; border-radius:50%; width:22px; height:22px; background:var(--surface2); color:var(--muted); font-weight:700; }

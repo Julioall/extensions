@@ -69,15 +69,31 @@
   function classify(expected, read) {
     const fields = expected.map(e => {
       const record = read.found.get(String(e.userId));
-      if (!record) return { ...e, after: '', status: 'nao_verificado', reason: 'Aluno não localizado na consulta atual. Não há prova de falha na gravação.' };
+      if (!record) return { ...e, after: '', status: 'nao_verificado', observation: 'rowMissing', reason: 'Aluno não localizado na consulta atual. Não há prova de falha na gravação.' };
       const after = e.field === 'grade' ? record.gradeText : record.feedbackText;
       const control = e.field === 'grade' ? record.gradeInput : record.feedbackTextarea;
-      if (!control) return { ...e, after: '', release: record.release, status: 'nao_verificado', reason: 'O Moodle não exibiu o campo na releitura.' };
+      if (!control) return { ...e, after: '', release: record.release, status: 'nao_verificado', observation: 'controlMissing', reason: 'O Moodle não exibiu o campo na releitura.' };
       e = { ...e, release: record.release };
       if (same(e.field, after, e.to)) return { ...e, after, status: 'conferido', reason: '' };
-      return { ...e, after, status: 'divergente', reason: 'A consulta atual retornou um valor diferente do enviado.' };
+      const observation = e.from != null && same(e.field, after, e.from)
+        ? 'previousValue' : same(e.field, after, '') ? 'emptyValue' : 'differentValue';
+      return { ...e, after, status: 'divergente', observation, reason: 'A consulta atual retornou um valor diferente do enviado.' };
     });
     return fields;
+  }
+
+  function diagnostics(fields) {
+    const data = { confirmed: 0, divergent: 0, unverified: 0 };
+    for (const field of fields) {
+      const status = { conferido: 'confirmed', divergente: 'divergent', nao_verificado: 'unverified' }[field.status];
+      if (!status) continue;
+      data[status]++;
+      const type = field.field === 'grade' ? 'grade' : 'feedback';
+      const key = type + status[0].toUpperCase() + status.slice(1);
+      data[key] = (data[key] || 0) + 1;
+      if (field.observation) data[field.observation] = (data[field.observation] || 0) + 1;
+    }
+    return data;
   }
 
   function outcomeFor(fields) {
@@ -101,7 +117,8 @@
         const read = await readFresh(job, expected, { fetchDoc, governor });
         urls.push(...read.urls);
         const fields = classify(expected, read);
-        trace("verify_result",{attempt:attempt+1,validTables:read.validTables,confirmed:fields.filter(f=>f.status==="conferido").length,divergent:fields.filter(f=>f.status==="divergente").length,unverified:fields.filter(f=>f.status==="nao_verificado").length});
+        trace('verify_result', { attempt: attempt + 1, validTables: read.validTables,
+          pagesRead: read.urls.length, truncated: read.truncated, ...diagnostics(fields) });
         if (fields.every(f => f.status === 'conferido')) return { outcome: 'conferido', fields, message: `${fields.length} campo(s) confirmados em consulta independente ao Moodle.`, urls };
         priorFields = lastFields;
         lastFields = fields;
@@ -118,7 +135,7 @@
       // A condição de consistência é a mesma linha, o mesmo campo e o mesmo valor
       // divergente em duas consultas independentes. Caso contrário, não confirmado.
       if (!before || before.status !== 'divergente' || !same(f.field, f.after, before.after)) {
-        return { ...f, status: 'nao_verificado', reason: 'Consultas não coincidiram; é necessário conferir novamente.' };
+        return { ...f, status: 'nao_verificado', observation: 'inconsistentRead', reason: 'Consultas não coincidiram; é necessário conferir novamente.' };
       }
       return f;
     });
@@ -133,5 +150,5 @@
     return fields.filter(f => f.status === 'divergente' && typeof f.from === 'string' && same(f.field, f.after, f.from));
   }
 
-  root.IMN.reconcile = { verifySaved, readFresh, classify, same, safeRetryFields, outcomeFor };
+  root.IMN.reconcile = { verifySaved, readFresh, classify, same, safeRetryFields, outcomeFor, diagnostics };
 })(globalThis);

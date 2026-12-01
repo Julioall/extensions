@@ -1,3 +1,4 @@
+import { radarCache } from './radar-cache.js';
 /* Checkpoints for independent readback after a Moodle tab closes. */
 const prefix = 'senai.batch.recovery.';
 const expiresAfter = 8 * 60 * 60 * 1000;
@@ -33,6 +34,7 @@ async function handle(message, sender) {
     return { userId:String(field.userId), field:field.field, to:field.to };
   });
   const id = crypto.randomUUID();
+  await radarCache(origin, 'invalidate', String(message.cmid)).catch(() => {});
   await storage.set({ [scope + id]: { at:Date.now(), cmid:Number(message.cmid), fields } });
   return { ok:true, id };
 }

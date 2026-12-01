@@ -23,12 +23,37 @@
     return fallback;
   }
 
-  function courseOf(doc) {
-    const link = [...doc.querySelectorAll('.breadcrumb a[href*="/course/view.php"], nav[aria-label] a[href*="/course/view.php"]')].pop();
-    return text(link);
+  function courseOf(doc, origin) {
+    const links = [...doc.querySelectorAll('.breadcrumb a[href*="/course/view.php"], nav[aria-label] a[href*="/course/view.php"]')];
+    for (const link of links.reverse()) {
+      try {
+        const url = new URL(link.getAttribute('href'), origin);
+        const courseId = url.searchParams.get('id');
+        if (url.origin === origin && url.pathname === '/course/view.php' && /^[1-9]\d*$/.test(courseId || '')) {
+          return { course:text(link), courseId };
+        }
+      } catch (_) { /* Breadcrumb inválido. */ }
+    }
+    return { course:'', courseId:'' };
   }
 
-  // Devolve { cmid, url, name, course, rows, max, decimal, files, hasMorePages } ou { cmid, url, error }.
+  function submissionUrl(row, cmid, origin) {
+    for (const link of row.row.querySelectorAll('a[href*="action=grader"]')) {
+      try {
+        const url = new URL(link.getAttribute('href'), origin);
+        if (url.origin === origin && url.pathname === '/mod/assign/view.php' &&
+            url.searchParams.get('id') === String(cmid) &&
+            url.searchParams.get('action') === 'grader' &&
+            url.searchParams.get('userid') === String(row.userId)) {
+          const grader = new URL(url.pathname,origin);
+          grader.search = new URLSearchParams({ id:cmid, action:'grader', userid:row.userId });
+          return grader.href;
+        }
+      } catch (_) { /* Link inválido. */ }
+    }
+    return '';
+  }
+
   async function loadActivity(cmid, { fetchDoc, governor, origin }) {
     const url = activityUrl(cmid, origin);
     try {
@@ -39,10 +64,10 @@
       const ready = M.readiness(doc, { href: finalUrl });
       const name = titleOf(doc, `Atividade ${cmid}`);
       if (!ready.isAssign || !ready.isGrading) return { cmid, url, name, error: 'O Moodle não abriu a tela de avaliação desta atividade (id inválido ou sem permissão).' };
-      const rows = ready.hasTable && ready.quickEnabled ? M.readRows(doc) : [];
+      const rows = ready.hasTable && ready.quickEnabled ? M.readRows(doc).map(row => ({ ...row, submissionUrl:submissionUrl(row,cmid,origin) })) : [];
       if (!ready.ok && !rows.length) return { cmid, url, name, error: ready.problem };
       return {
-        cmid, url, name, course: courseOf(doc), rows, max: M.readMaxGrade(doc), decimal: M.decimalSeparator(doc),
+        cmid, url, name, ...courseOf(doc,origin), rows, max: M.readMaxGrade(doc), decimal: M.decimalSeparator(doc),
         files: M.readSubmissionFiles(doc), hasMorePages: M.pagination(doc).hasMorePages
       };
     } catch (error) {

@@ -170,7 +170,7 @@
         "src/shared/dashboard-scope.js",
         "src/modules/relatorios/participants.js",
         "src/modules/relatorios/xlsx-report.js",
-        "src/modules/relatorios/completion.js",
+        "src/modules/relatorios/selection.js",
         "src/modules/relatorios/report.js",
         "src/modules/relatorios/audit.js"
       ],

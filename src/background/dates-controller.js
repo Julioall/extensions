@@ -72,7 +72,9 @@ async function openTask(job){
 }
 async function next(job,ok,reason,snapshot){
   const t=job.tasks[job.cursor];if(!t)return finish(job);
-  const result={cmid:t.cmid,title:t.title,type:t.type,ok:!!ok,detail:String(reason||'').slice(0,850)};
+  const state = !ok ? job.phase === 'verifying' ? 'unverified' : 'failed'
+    : job.mode === 'scan' ? 'read' : job.phase === 'opening' ? 'unchanged' : 'confirmed';
+  const result={cmid:t.cmid,title:t.title,type:t.type,ok:!!ok,phase:job.phase,state,detail:String(reason||'').slice(0,850)};
   if(snapshot?.dates&&snapshot.moduleId===t.cmid)result.dates=snapshot.dates;
   job.results.push(result);job.cursor++;
   if(job.cursor>=job.tasks.length)return finish(job);

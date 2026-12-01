@@ -1,5 +1,5 @@
 /* Reports XLSX: formato de acompanhamento por TURMA.
- * Cada unidade curricular agrupa acesso, nota e, quando solicitado, conclusão.
+ * Cada unidade curricular agrupa último acesso e nota total.
  * Escritura Office Open XML sem bibliotecas/remotas, somente dados autorizados pelo Moodle.
  */
 (() => {
@@ -63,9 +63,7 @@
     return unit.status || (start || end ? 'Período parcialmente informado':'Não informado');
   }
   function studentSheet(units, code, students) {
-    const withCompletion = units.some(unit => unit.rows.some(row => Object.hasOwn(row,'completion')));
-    const stride = withCompletion ? 3 : 2;
-    const width=1+units.length*stride;
+    const width=1+units.length*2;
     const last=2+students.length;
     const head1=[cell('A1',`RELATORIO DE NOTAS - ${code}`,1)];
     const head2=[cell('A2','NOME COMPLETO',2)];
@@ -73,16 +71,12 @@
     const cols=['<col min="1" max="1" width="56" customWidth="1"/>'];
     const cf=[];
     for(let j=0;j<units.length;j++) {
-      const first=1+stride*j, a=col(first), b=col(first+1), end=col(first+stride-1);
+      const first=1+2*j, a=col(first), b=col(first+1);
       head1.push(cell(`${a}1`,String(units[j].name||`UC ${j+1}`).toLocaleUpperCase('pt-BR'),1));
       head2.push(cell(`${a}2`,'ÚLTIMO ACESSO',2),cell(`${b}2`,'NOTA TOTAL',2));
       cols.push(`<col min="${first+1}" max="${first+1}" width="26" customWidth="1"/>`,
         `<col min="${first+2}" max="${first+2}" width="19" customWidth="1"/>`);
-      if (withCompletion) {
-        head2.push(cell(`${end}2`,'CONCLUSÃO DAS ATIVIDADES',2));
-        cols.push(`<col min="${first+3}" max="${first+3}" width="65" customWidth="1"/>`);
-      }
-      merges.push(`<mergeCell ref="${a}1:${end}1"/>`);
+      merges.push(`<mergeCell ref="${a}1:${b}1"/>`);
       if(students.length) cf.push(`<conditionalFormatting sqref="${b}3:${b}${last}"><cfRule type="cellIs" dxfId="0" priority="${3*j+1}" operator="lessThan"><formula>40</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="${3*j+2}" operator="between"><formula>40</formula><formula>59.999999</formula></cfRule><cfRule type="cellIs" dxfId="2" priority="${3*j+3}" operator="greaterThanOrEqual"><formula>60</formula></cfRule></conditionalFormatting>`);
     }
     const rows=[`<row r="1" ht="38" customHeight="1">${head1.join('')}</row>`,
@@ -91,10 +85,9 @@
       const row=students[i], idx=i+3;
       const cells=[cell(`A${idx}`,row.name,0)];
       for(let j=0;j<units.length;j++) {
-        const data=units[j].byId.get(row.id), first=1+stride*j;
+        const data=units[j].byId.get(row.id), first=1+2*j;
         cells.push(cell(`${col(first)}${idx}`,data?(data.access||'Não informado'):null,3));
         cells.push(cell(`${col(first+1)}${idx}`,data?.grade ?? null,gradeStyle(data?.grade)));
-        if (withCompletion) cells.push(cell(`${col(first+2)}${idx}`,data ? data.completion || 'Conclusão indisponível' : null,3));
       }
       rows.push(`<row r="${idx}" ht="24" customHeight="1">${cells.join('')}</row>`);
     }

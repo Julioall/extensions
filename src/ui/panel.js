@@ -125,6 +125,8 @@
       const manualCheck = 'A conferência automática está indisponível. Após salvar, confira as notas e os feedbacks no Moodle.';
       const button = M.saveButton(doc);
       close();
+      try { await win.chrome.runtime.sendMessage({ type: 'senai:radar-cache', action: 'invalidate' }); }
+      catch (_) { /* O cache é opcional. */ }
       if (!button || !canVerify) {
         saving = false;
         trace('manual_save', {

@@ -8,6 +8,7 @@ import './src/background/dates-controller.js';
 import './src/background/reports-downloads.js';
 import './src/background/tab-repair.js';
 import './src/background/batch-recovery.js';
+import './src/background/radar-cache.js';
 
 const STORE = 'modules.catalog.installed';
 const CATALOG_FILE = 'catalog.json';

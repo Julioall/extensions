@@ -13,6 +13,8 @@
   const MAX_PAGES = 60;
   const MAX_STUDENTS = 25000;
   let running = false;
+  let reportMetrics;
+  let operation;
   let completed = 0;
   let failures = 0;
   let total = 0;
@@ -100,10 +102,7 @@
       if(!id)return null;
       const card=link.closest('.dashboard-card, .coursebox, .course-card, .course-listitem') ||
         link.querySelector('.dashboard-card, .coursebox, .course-card, .course-listitem');
-      const title=card?.querySelector('.course-card-title [title], .course-card-tittle, .coursename a, .multiline[title]') ||
-        link.querySelector('.course-card-title [title], .course-card-tittle, .coursename a, .multiline[title]');
-      const label=cleanName(title?.getAttribute('title') || title?.textContent || link.getAttribute('title') ||
-        link.getAttribute('aria-label')?.replace(/^(?:Acessar Curso|Access course)\s*/i,'') || link.textContent || '');
+      const label = window.ModulesDashboard.courseTitle(card || link,link);
       return {id,name:label||`Curso ${id}`,...courseDates(card || link)};
     } catch (_) {return null;}
   }
@@ -175,12 +174,16 @@
   }
   function progress(message, active = true, state) {
     document.dispatchEvent(new CustomEvent('modules:reports-progress', {
-      detail: { active, done: completed, failed: failures, total, message, state }
+      detail: { operation, active, done: completed, failed: failures, total, message, state, metrics: active ? undefined : reportMetrics }
     }));
   }
   async function fetchText(url, signal) {
+    if (reportMetrics) reportMetrics.requests++;
     const response = await fetch(url, { credentials: 'same-origin', redirect: 'follow', cache: 'no-store', signal });
-    if (!response.ok || new URL(response.url).origin !== location.origin || /\/login\//.test(new URL(response.url).pathname))
+    const destination = new URL(response.url);
+    if (response.status === 401 || /\/login\//.test(destination.pathname))
+      throw Object.assign(Error('Sessão do Moodle expirada. Entre novamente no Moodle e repita a exportação.'), { code: 'MOODLE_SESSION_EXPIRED' });
+    if (!response.ok || destination.origin !== location.origin)
       throw Error(`Página do Moodle indisponível (HTTP ${response.status}).`);
     if (!(response.headers.get('content-type') || '').includes('html')) throw Error('Resposta de formulário inesperada.');
     return { text: await response.text(), url: response.url };
@@ -222,7 +225,10 @@
           const key=splitCourse(current.name,current.id).code;
           return cards.filter(c=>splitCourse(c.name,c.id).code===key);
         }
-      } catch (error) {console.info('[Reports] Painel sem metadados de períodos; exportando UC atual.');}
+      } catch (error) {
+        if (error.code === 'MOODLE_SESSION_EXPIRED') throw error;
+        console.info('[Reports] Painel sem metadados de períodos; exportando UC atual.');
+      }
       return [{id,name}];
     }
     const results=new Map(collectCourses(document,location.href).map(c=>[c.id,c]));
@@ -251,7 +257,10 @@
           const d=byId.get(c.id);if(!d)continue;
           c.startDate ||= d.startDate;c.endDate ||= d.endDate;c.status ||= d.status;
         }
-      }catch(error){console.info('[Reports] Datas de UC indisponíveis no painel.');}
+      }catch(error){
+        if (error.code === 'MOODLE_SESSION_EXPIRED') throw error;
+        console.info('[Reports] Datas de UC indisponíveis no painel.');
+      }
     }
     return all;
   }
@@ -265,6 +274,7 @@
         let doc=current?document:null;
         let turma=doc&&window.ModulesParticipants.turma(doc,location.origin);
         if(!turma){
+          reportMetrics.detailRequests++;
           const loaded=await fetchText(`${location.origin}/course/view.php?id=${c.id}`,controller.signal);
           doc=new DOMParser().parseFromString(loaded.text,'text/html');
           turma=window.ModulesParticipants.turma(doc,location.origin);
@@ -279,19 +289,20 @@
         const name=doc.querySelector('#page-header h1')?.textContent;
         if(name)c.name=cleanName(name);
       } catch(error) {
+        if (error.code === 'MOODLE_SESSION_EXPIRED') throw error;
         if(isInvalidContext(error))throw contextInvalidatedError();
         console.info('[Reports] Turma não confirmada para UC',c.id);
       } finally {clearTimeout(timer);}
     }
     return courses;
   }
-  function groupCourses(courses) {
+  function groupCourses(courses, provisional = false) {
     const groups=new Map();
     for(const c of courses){
       const split=splitCourse(c.name,c.id), key=c.turma?.code || split.code;
       if(!groups.has(key))groups.set(key,{code:key,courses:[],category:c.turma?.category});
       const group=groups.get(key);
-      if(group.category&&c.turma?.category&&group.category!==c.turma.category)throw Error(`Código de turma ${key} aparece em categorias distintas; refine o filtro.`);
+      if(!provisional&&group.category&&c.turma?.category&&group.category!==c.turma.category)throw Error(`Código de turma ${key} aparece em categorias distintas; refine o filtro.`);
       group.category ||= c.turma?.category;
       groups.get(key).courses.push({...c,unitName:split.unit});
     }
@@ -430,6 +441,7 @@
       assertExtensionContext();
       tell(`UC ${courseId}: solicitando o recálculo das notas…`, 'info', true);
       try {
+        if (reportMetrics) reportMetrics.requests++;
         const result = await fetch(new URL(target.pathname, target), {
           method: 'POST', credentials: 'same-origin', redirect: 'manual', signal,
           body: new URLSearchParams({ courseid: String(courseId), confirm: '1', sesskey })
@@ -451,6 +463,14 @@
   }
 
   async function loadPaged(courseId, type, signal) {
+    const started = performance.now();
+    try {
+      return await readPages(courseId, type, signal);
+    } finally {
+      if (reportMetrics) reportMetrics[type === 'grades' ? 'gradesMs' : 'participantsMs'] += performance.now() - started;
+    }
+  }
+  async function readPages(courseId, type, signal) {
     const isGrades = type === 'grades';
     const path = isGrades ? '/grade/report/grader/index.php' : '/user/index.php';
     const parse = isGrades ? parseGradesPage : parseParticipantPage;
@@ -519,36 +539,28 @@
       assertExtensionContext();
       const course=group.courses[index];
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+      let phase = 'grades';
+      let gradeData, participants;
       try{
         tell(`Turma ${group.code}: notas da UC ${index+1}/${group.courses.length} — ${course.unitName}`, 'info',true);
-        let gradeData, participants;
-        try {
           gradeData=await loadPaged(course.id,'grades',controller.signal);
+          phase = 'participants';
           tell(`Turma ${group.code}: acessos da UC ${index+1}/${group.courses.length} — ${course.unitName}`,'info',true);
           participants=await loadPaged(course.id,'participants',controller.signal);
-        } catch (error) {
-          const log = globalThis.SenaiLog;
-          log?.send('reports', 'activity_result', { activity: Number(course.id), ...log.classify(error), outcome: 'error' });
-          throw Error(`UC ${course.unitName} (ID ${course.id}): ${error.message}. Não foi gerado arquivo incompleto.`);
-        }
-        const rows = consolidate(participants.rows,gradeData.rows);
-        tell(`Turma ${group.code}: conclusão das atividades — ${course.unitName}`, 'info', true);
-        let completion;
-        const completionController = new AbortController();
-        const completionTimer = setTimeout(() => completionController.abort(), 20000);
-        try {
-          completion = await window.ModulesCompletion.load(course.id,location.origin,completionController.signal,fetchText);
-        } catch (error) {
-          const log = globalThis.SenaiLog;
-          log?.send('reports','unavailable',{ activity:Number(course.id), ...log.classify(error), outcome:'warning' });
-        } finally { clearTimeout(completionTimer); }
-        for (const row of rows) row.completion = window.ModulesCompletion.label(completion,row.id,rows.length <= 1500);
+        phase = 'consolidation';
         units.push({
-          id:course.id,name:course.unitName,rows,
+          id:course.id,name:course.unitName,rows:consolidate(participants.rows,gradeData.rows),
           startDate:course.startDate||'',endDate:course.endDate||'',status:course.status||'',
           source:{grades:`${location.origin}/grade/report/grader/index.php?id=${course.id}`,
             participants:`${location.origin}/user/index.php?id=${course.id}`}
         });
+      } catch (error) {
+        const log = globalThis.SenaiLog;
+        void log?.send('reports', 'activity_result', { course: Number(course.id), phase,
+          gradeCount: gradeData?.rows.length, participantCount: participants?.rows.length,
+          ...log.classify(error), outcome: 'error' }, operation);
+        if (error.code === 'MOODLE_SESSION_EXPIRED') throw error;
+        throw Error(`UC ${course.unitName} (ID ${course.id}): ${error.message}. Não foi gerado arquivo incompleto.`);
       } finally {clearTimeout(timer);}
     }
     if (!units.length || units.every(u => !u.rows.length))
@@ -590,22 +602,25 @@
       '/grade/report/grader/index.php','/user/index.php'].includes(location.pathname))return;
     exportRun++;
     running=true;completed=0;failures=0;total=0;trackingWarnings=0;earlyDownloadStates.clear();lastError='';dashboardSelection=null;
+    operation = globalThis.SenaiLog?.id();
     let cancelled=false;progress('Localizando turmas…');
+    const started = performance.now();
+    reportMetrics = { requests: 0, detailRequests: 0, gradesMs: 0, participantsMs: 0 };
     try {
       tell('Localizando unidades curriculares e turmas…','info',true);
       const courses=await loadAllCourses();
       if(!courses.length)throw Error('Nenhuma unidade curricular encontrada na página.');
-      const groups=groupCourses(await resolveTurmas(courses));
-      if(groups.length>1 || courses.length>1 || dashboardSelection?.limited){
-        const msg=groups.length===1?
-          `Gerar uma planilha com ${courses.length} UCs da turma ${groups[0].code}?`:
-          `Gerar ${groups.length} planilhas de turma, reunindo ${courses.length} UCs?`;
-        const partial=dashboardSelection?.limited ?
-          `\nA lista "${dashboardSelection.label}" é paginada. Só ${courses.length} curso(s) carregado(s) nesta página serão incluídos.` : '';
-        if(!confirm(`${msg}${partial}\nSalvar em Downloads/${ROOT}/<turma>/.`)){
-          cancelled=true;tell('Exportação cancelada.');return;
-        }
+      const selection = window.ModulesReportSelection.selectUnits(groupCourses(courses, true), {
+        scope:dashboardSelection, destination:`Downloads/${ROOT}/<turma>/`
+      });
+      reportMetrics.selectionMs = performance.now() - started;
+      const selected = (await selection).flatMap(group => group.courses);
+      if (!selected.length) {
+        cancelled = true;
+        tell('Exportação cancelada.');
+        return;
       }
+      const groups = groupCourses(await resolveTurmas(selected));
       total=groups.length;progress('Iniciando',true);
       for(const group of groups){
         assertExtensionContext();
@@ -614,6 +629,7 @@
           // Falha do contexto é global, não específica da turma. Não reportar
           // várias falhas falsas nem continuar fazendo consultas ao Moodle.
           if (isInvalidContext(err)) throw contextInvalidatedError();
+          if (err.code === 'MOODLE_SESSION_EXPIRED') throw err;
           failures++;lastError=String(err.message||err).slice(0,240);
           console.warn('[Reports] Turma',group.code,String(err.message||err));
         }
@@ -625,10 +641,16 @@
       tell(`${total-failures} planilha(s) enviada(s) para download${failures?` · ${failures} erro(s): ${lastError}`:''}.${trackingWarnings ? ' A confirmação de alguns downloads está indisponível. Consulte os downloads do Chrome.' : ''}`,failures||trackingWarnings?'warn':'ok');
     }catch(err){
       failures++;
+      if (err.code === 'MOODLE_SESSION_EXPIRED') reportMetrics.reason = 'session_expired';
       if (isInvalidContext(err)) showReloadNotice();
       else tell(`Relatórios: ${String(err.message||err)}`,'error',true);
     }
-    finally{running=false;progress(cancelled?'Exportação cancelada.':failures?'Relatórios concluídos com falhas.':dashboardSelection?.limited?'Exportação parcial: lista paginada.':trackingWarnings?'Planilhas enviadas. Confirmação de download indisponível.':'Planilhas enviadas para download.',false,cancelled?'cancelled':failures?(completed>failures?'warning':'error'):dashboardSelection?.limited||trackingWarnings?'warning':'success');earlyDownloadStates.clear();}
+    finally{
+      running=false;
+      progress(cancelled?'Exportação cancelada.':failures?'Relatórios concluídos com falhas.':dashboardSelection?.limited?'Exportação parcial: lista paginada.':trackingWarnings?'Planilhas enviadas. Confirmação de download indisponível.':'Planilhas enviadas para download.',false,cancelled?'cancelled':failures?(completed>failures?'warning':'error'):dashboardSelection?.limited||trackingWarnings?'warning':'success');
+      earlyDownloadStates.clear();
+      reportMetrics = undefined;
+    }
   }
 
   const trigger = document.createElement('button');

@@ -1,8 +1,11 @@
 // Service worker: só define o nome/pasta dos ZIPs de pendências baixados pela extensão.
 // O nome combinado fica em chrome.storage.session (o worker pode ser suspenso entre o aviso e o download).
 'use strict';
+import { recordPackageDownload } from '../diagnostics/store.js';
 
 const PREFIX = 'imn-pending-';
+const TRACKING = 'imn-download-state-';
+const finishing = new Set();
 const TTL_MS = 3 * 60 * 1000;
 const FILE_RE = /^imn-pending-([a-z0-9]{12,80})\.(zip|csv|txt)$/i;
 const ALLOWED_EXT = /\.(zip|csv|txt)$/i;
@@ -30,6 +33,9 @@ function sanitizePath(value) {
 async function purgeExpired() {
   const all = await chrome.storage.session.get(null);
   const stale = Object.entries(all).filter(([k, v]) => k.startsWith(PREFIX) && (!v || Date.now() - v.createdAt > TTL_MS)).map(([k]) => k);
+  for (const [key, value] of Object.entries(all)) {
+    if (key.startsWith(TRACKING) && Date.now() - value.createdAt > 86400000) stale.push(key);
+  }
   if (stale.length) await chrome.storage.session.remove(stale);
 }
 
@@ -45,7 +51,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const filename = sanitizePath(message.filename);
       if (!filename || !ALLOWED_EXT.test(filename)) throw new Error('Nome de arquivo inválido (use .zip, .csv ou .txt).');
       await purgeExpired();
-      await chrome.storage.session.set({ [PREFIX + token]: { filename, createdAt: Date.now() } });
+      const operation = /^[a-f\d-]{36}$/i.test(message.operation || '') ? message.operation : null;
+      await chrome.storage.session.set({ [PREFIX + token]: { filename, createdAt: Date.now(), operation,
+        sender: { url: origin + new URL(sender.url).pathname, tab: { id: sender.tab?.id } } } });
       sendResponse({ ok: true });
     } catch (error) {
       sendResponse({ ok: false, error: error && error.message ? error.message : String(error) });
@@ -64,11 +72,34 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     if (entry && Date.now() - entry.createdAt <= TTL_MS) {
       chrome.storage.session.remove(key);
       suggest({ filename: entry.filename, conflictAction: 'uniquify' });
+      if (entry.operation) void track(item.id, entry).catch(() => {});
     } else {
       suggest();
     }
   }).catch(() => suggest());
   return true; // resposta assíncrona
+});
+
+async function track(id, { operation, sender }) {
+  await chrome.storage.session.set({ [TRACKING + id]: { operation, sender, createdAt: Date.now() } });
+  const [current] = await chrome.downloads.search({ id });
+  await finish(id, current?.state);
+}
+
+async function finish(id, state) {
+  if (!['complete', 'interrupted'].includes(state)) return;
+  const key = TRACKING + id;
+  const entry = (await chrome.storage.session.get(key))[key];
+  if (!entry || finishing.has(id)) return;
+  finishing.add(id);
+  try {
+    await recordPackageDownload(entry.operation, state, entry.sender);
+    await chrome.storage.session.remove(key);
+  } finally { finishing.delete(id); }
+}
+
+chrome.downloads.onChanged.addListener(change => {
+  if (change.state) void finish(change.id, change.state.current).catch(() => {});
 });
 
 // Migração única: ao atualizar a extensão, remove somente dados e aba criados

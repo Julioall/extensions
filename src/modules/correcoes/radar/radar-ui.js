@@ -55,16 +55,20 @@
       type: 'button', class: 'imn-btn imn-primary imn-icon-button imn-refresh',
       title: 'Buscar pendências', 'aria-label': 'Buscar pendências'
     }, icon(doc, 'search'));
+    const resume = h(doc, 'button', {
+      type: 'button', class: 'imn-btn', hidden: true
+    }, 'Retomar pendentes');
+    const full = h(doc, 'button', { type: 'button', class: 'imn-btn' }, 'Atualizar tudo');
     const download = h(doc, 'button', {
       type: 'button', class: 'imn-btn imn-primary imn-icon-button imn-download', disabled: true,
       title: 'Baixar pendentes', 'aria-label': 'Baixar pendentes'
     }, icon(doc, 'download'));
     const el = h(doc, 'section', { class: 'imn-root imn-bar imn-toolbar', 'aria-label': title, 'aria-busy': 'false' },
       h(doc, 'div', { class: 'imn-radar-main' },
-        h(doc, 'div', { class: 'imn-bar-row', role: 'group', 'aria-label': 'Ações de correção' }, refresh, download),
+        h(doc, 'div', { class: 'imn-bar-row', role: 'group', 'aria-label': 'Ações de correção' }, refresh, full, resume, download),
         h(doc, 'div', { class: 'imn-radar-status' }, status)),
       detail);
-    return { el, status, detail, refresh, download };
+    return { el, status, detail, refresh, full, resume, download };
   }
 
   // Na página de curso, usar a mesma área do cabeçalho que o Moodle reserva para ações.
@@ -102,16 +106,20 @@
     return { refresh, clear() { pausedText = ''; } };
   }
 
-  function scanFeedback(bar,detail){bar.el.ownerDocument.dispatchEvent(new CustomEvent('imn:scan-progress',{detail}));}
-  function scanResult(bar, summary, message, extraWarnings = []) {
+  function scanFeedback(bar,detail){bar.el.ownerDocument.dispatchEvent(new CustomEvent('imn:scan-progress',{detail:{...detail,operation:bar.operation}}));}
+  function scanResult(bar, summary, message, extraWarnings = [], metrics = {}) {
+    const { oldestCacheAt, ...counts } = metrics;
     const warnings = [
       summary.unverified > 0 && `${summary.unverified} atividade(s) não verificadas`,
       summary.noControl > 0 && `${summary.noControl} atividade(s) sem resumo de avaliação`,
       ...extraWarnings
     ].filter(Boolean);
     const incomplete = warnings.length > 0;
-    const result = incomplete ? `Busca parcial: ${summary.total} envio(s) confirmado(s). ${warnings.join(' · ')}.` : message;
-    if (incomplete) {
+    let result = incomplete ? `Busca parcial: ${summary.total} envio(s) confirmado(s). ${warnings.join(' · ')}.` : message;
+    if (counts.cacheHits && oldestCacheAt)
+      result += ` · ${counts.cacheHits} do cache (conferência mais antiga às ${new Date(oldestCacheAt).toLocaleTimeString('pt-BR')})`;
+    if (counts.sectionCacheHits) result += ` · ${counts.sectionCacheHits} seção(ões) reaproveitada(s)`;
+    if (incomplete || counts.cacheHits || counts.sectionCacheHits) {
       toastTokens.delete(bar);
       bar.status.textContent = result;
     }
@@ -120,7 +128,7 @@
       reason: incomplete ? 'scan_partial' : undefined,
       count: summary.total, message: result,
       unverified: summary.unverified, noControl: summary.noControl,
-      undated: summary.undated
+      undated: summary.undated, metrics: counts
     });
   }
 
@@ -138,6 +146,8 @@
     btn.replaceChildren(icon(btn.ownerDocument, busy ? 'refresh' : 'search'));
     btn.classList.toggle('imn-searching', busy);
     btn.disabled = busy;
+    bar.resume.disabled = busy;
+    bar.full.disabled = busy;
     const label = busy ? 'Atualizando pendências' : 'Buscar pendências';
     btn.title = label;
     btn.setAttribute('aria-label', label);
@@ -173,6 +183,7 @@
     async function scan(force) {
       if(bar.refresh.classList.contains('imn-searching')) return;
       setSearchBusy(bar, true);
+      bar.operation = globalThis.SenaiLog?.id();
       scanFeedback(bar,{active:true,message:'Buscando pendências…'});
       try {
       bar.refresh.disabled = true; bar.download.disabled = true;
@@ -182,14 +193,14 @@
       bar.detail.hidden = true;
       bar.el.dataset.searched = 'true';
       bar.el.setAttribute('aria-busy', 'true');
-      deps.scanner.resetBudget();
+      deps.scanner.resetBudget(bar.operation);
       deps.governor.reset();
-      if (force) deps.cache.clear(assignments.map(a => a.assignmentId));
       assignments.forEach(a => setBadge(badges.get(a.assignmentId), null));
       finished = 0;
       status.clear(); status.refresh();
       const scan = await deps.scanner.scanAssignments(assignments, (a, r) => { finished += 1; setBadge(badges.get(a.assignmentId), r); status.refresh(); }, { force });
       last = scan;
+      bar.resume.hidden = !scan.summary.partial;
       status.clear();
       deps.lastSummaryText = `${summaryText(scan.summary)}${selection.excluded.undated ? ` · ${selection.excluded.undated} sem datas visíveis` : ''}`;
       bar.el.setAttribute('aria-busy', 'false');
@@ -200,9 +211,10 @@
       (bar.download.disabled ? bar.refresh : bar.download).classList.add('imn-primary');
       const undated = selection.excluded.undated;
       scanResult(bar, { ...scan.summary, undated }, deps.lastSummaryText,
-        [undated > 0 && `${undated} atividade(s) sem datas visíveis ficaram fora da busca`]);
+        [undated > 0 && `${undated} atividade(s) sem datas visíveis ficaram fora da busca`], deps.scanner.metrics);
       return scan;
       } catch (error) {
+        bar.resume.hidden = false;
         bar.download.disabled = true;
         bar.refresh.classList.add('imn-primary');
         bar.status.textContent = `Busca interrompida: ${error.message}. Tente novamente.`;
@@ -215,8 +227,10 @@
     }
 
     bar.refresh.disabled = assignments.length === 0;
-    bar.refresh.addEventListener('click', () => scan(true).catch(error =>
-      console.warn('[Corrections] Busca no curso:', error))); // Não existe busca automática no carregamento.
+    const runSearch = force => scan(force).catch(error => console.warn('[Corrections] Busca no curso:', error));
+    bar.refresh.addEventListener('click', () => runSearch(false));
+    bar.full.addEventListener('click', () => runSearch(true));
+    bar.resume.addEventListener('click', () => runSearch('resume'));
     bar.download.addEventListener('click', () => {
       if (!last) return;
       const folder = pageName(doc, 'Curso');
@@ -345,7 +359,9 @@
 
     async function scan(force) {
       if(bar.refresh.classList.contains('imn-searching')) return;
+      let pageRequests = 0;
       setSearchBusy(bar, true);
+      bar.operation = globalThis.SenaiLog?.id();
       scanFeedback(bar,{active:true,message:'Buscando pendências…'});
       try {
       bar.refresh.disabled = true; bar.download.disabled = true;
@@ -355,7 +371,7 @@
       bar.detail.hidden = true;
       bar.el.dataset.searched = 'true';
       bar.el.setAttribute('aria-busy', 'true');
-      deps.scanner.resetBudget();
+      deps.scanner.resetBudget(bar.operation);
       deps.governor.reset();
       Object.assign(progress, { courses: 0, acts: 0, actsDone: 0 });
       const currentScope=dashboard ? options.scope() : null;
@@ -381,7 +397,10 @@
         if (seenPages.has(nextUrl)) continue;
         seenPages.add(nextUrl);
         try {
-          const { doc: pageDoc, finalUrl } = await deps.governor.run(() => deps.fetchDoc(nextUrl));
+          const { doc: pageDoc, finalUrl } = await deps.governor.run(() => {
+            pageRequests++;
+            return deps.fetchDoc(nextUrl);
+          });
           readPages += 1;
           for (const course of deps.pages.collectCourses(pageDoc, finalUrl)) {
             if (ids.has(course.courseId)) continue;
@@ -479,6 +498,7 @@
         unverified: sums.reduce((s, x) => s + x.unverified, 0) + done.filter(r => !r.summary).length
       };
       agg.partial = agg.unverified > 0 || paginationIncomplete;
+      bar.resume.hidden = !agg.partial;
       status.clear();
       deps.lastSummaryText = `${summaryText(agg)} · ${eligibleCourses.length} cursos verificados · ${futureCourses.length} futuros ignorados${paginationIncomplete ? (dashboard ? ' · somente a página renderizada da lista paginada' : ' · lista de cursos incompleta (limite ou página indisponível)') : ''}`;
       bar.el.setAttribute('aria-busy', 'false');
@@ -498,9 +518,10 @@
         done.some(r => r.summary?.assignmentCount === 0 && !r.quizCount) && 'cursos sem atividades de envio identificadas',
         dashboard && options.scope()?.signature !== scannedSignature && 'o filtro mudou durante a busca',
         agg.partial && !agg.unverified && 'parte da consulta não pôde ser confirmada'
-      ]);
+      ], { ...deps.scanner.metrics, discoveryRequests: deps.scanner.used - deps.scanner.metrics.countRequests + pageRequests });
       return done;
       } catch(error){
+        bar.resume.hidden = false;
         scanFeedback(bar,{active:false,state:'error',message:`Falha ao buscar: ${error.message}`});throw error;
       } finally {
         setSearchBusy(bar, false);
@@ -509,9 +530,12 @@
     }
 
     bar.refresh.disabled = courses.length === 0 && !dashboard;
-    bar.refresh.addEventListener('click', () => scan(true).catch(e=>{
+    const runSearch = force => scan(force).catch(e=>{
       bar.status.textContent=`Falha ao buscar: ${e.message}`;bar.download.disabled=true;bar.refresh.classList.add('imn-primary');console.warn('[Corrections] Busca:',e);
-    })); // Não existe busca automática no carregamento.
+    });
+    bar.refresh.addEventListener('click', () => runSearch(false));
+    bar.full.addEventListener('click', () => runSearch(true));
+    bar.resume.addEventListener('click', () => runSearch('resume'));
     bar.download.addEventListener('click', () => {
       if(dashboard && (!scannedSignature || options.scope()?.signature !== scannedSignature)) {
         bar.download.disabled=true;
@@ -542,7 +566,9 @@
       growAfter: 10, retryDelaysMs: [1500, 4000, 10000],
       isTabHidden: () => false,
     } : {});
-    const cache = IMN.cache.createCache({ origin: () => win.location.origin });
+    const account = () => win.document.querySelector('#nav-notification-popover-container[data-userid]')?.dataset.userid
+      || win.document.querySelector('.usermenu a[href*="/user/profile.php?id="]')?.href.match(/[?&]id=(\d+)/)?.[1];
+    const cache = IMN.cache.createCache({ origin: () => win.location.origin, account });
     const fetchDoc = (url, options = {}) => IMN.pages.fetchDocument(url, { origin: win.location.origin, ...options });
     const scanner = IMN.scanner.createScanner({ governor, cache, fetchDoc });
     win.addEventListener('pagehide', () => governor.cancel({ pageLeaving: true }));

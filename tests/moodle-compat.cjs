@@ -22,8 +22,10 @@ test('compatibilidade com os HTMLs Moodle FIEG e DN', { skip: !browser && 'Chrom
   const scripts = [
     'src/core/namespace.js','src/core/text.js','src/core/grade.js','src/core/match.js','src/core/plan.js',
     'src/modules/correcoes/moodle-grading.js','src/modules/correcoes/radar/moodle-pages.js',
+    'src/core/limits.js','src/core/batch.js','src/ui/dom.js','src/ui/icons.js','src/ui/dialog.js',
+    'src/modules/correcoes/batch/loader.js','src/modules/correcoes/batch/batch-ui.js',
     'src/modules/correcoes/batch/reconcile.js','src/shared/dashboard-scope.js',
-    'src/modules/relatorios/completion.js','src/modules/relatorios/xlsx-report.js'
+    'src/modules/relatorios/xlsx-report.js','src/modules/relatorios/selection.js'
   ].map(read).join('\n');
   const checks = read('tests/moodle-browser-checks.js');
   const file = path.join(os.tmpdir(),'senai-compat-' + randomUUID() + '.html');

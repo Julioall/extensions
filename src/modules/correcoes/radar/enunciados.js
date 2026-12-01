@@ -142,6 +142,7 @@
     const ctx = { origin, fetchImpl, timeoutMs };
     const run = fn => governor ? governor.run(fn) : fn();
     const files = [], warnings = [], links = [];
+    let materialDownloadFailures = 0;
     const selected = (assignment.materials || []).slice(0, MAX_MATERIALS);
     const ambiguous = selected.filter(m => m.role === 'enunciado' && m.confidence === 'revisar');
     const fetched = [];
@@ -150,7 +151,10 @@
       try {
         const result = await run(() => getMaterial(m, ctx));
         fetched.push({ material: m, result });
-      } catch (error) { warnings.push(`${m.name}: ${error.message}`); }
+      } catch (error) {
+        materialDownloadFailures++;
+        warnings.push(`${m.name}: ${error.message}`);
+      }
     }
     // A descrição original do envio ajuda a distinguir materiais com nomes quase iguais.
     let assignmentIntro = '';
@@ -194,7 +198,8 @@
       '', 'ARQUIVOS EXTRAÍDOS:', ...(files.length ? files.map(f => `${f.role}: ${f.filename} | ${f.source} | confiança ${f.confidence}`) : ['Nenhum']),
       '', 'AVISOS:', ...(warnings.length ? warnings : ['Nenhum'])
     ].join('\n');
-    return { files, warnings, status, audit };
+    return { files, warnings, status, audit, materialDownloadFailures,
+      statementReview: status === 'revisao_necessaria' || ambiguous.length > 0 };
   }
   root.IMN.enunciados = { collectForAssignment, getMaterial, parseIntro, findFileLink, parseFilename, MAX_BYTES };
 })(globalThis);

@@ -39,6 +39,7 @@
   }
 
   function activityState(assignment, doc, now = new Date()) {
+    if (assignment.cachedState) return assignment.cachedState;
     const link = assignment.link;
     // A data costuma estar no .activity-item, não no link/instancename.
     const card = link?.closest('li.activity') || link?.closest('.activity-item') || assignment.card;

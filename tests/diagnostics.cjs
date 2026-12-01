@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),crypto=require('crypto');
 const base=require('node:path').resolve(__dirname,'..')+'/';
-const load=(ctx,p)=>vm.runInContext(fs.readFileSync(base+p,'utf8'),ctx,{filename:p});
+const load=(ctx,p)=>vm.runInContext(fs.readFileSync(base+p,'utf8').replace(/^export function /gm,'function '),ctx,{filename:p});
 (async()=>{
  let data={},listener,removed,updated;const sender={id:'extension',tab:{id:7},url:'https://ead.senai.br/course/view.php?id=123&sesskey=secret'};
  const chrome={runtime:{id:'extension',getManifest:()=>({version:'0.7.8'}),getURL:p=>'chrome-extension://extension/'+p,onMessage:{addListener:f=>listener=f}},storage:{local:{get:async k=>({[k]:data[k]}),set:async obj=>{data={...data,...obj}},remove:async k=>delete data[k]}},tabs:{onRemoved:{addListener:f=>removed=f},onUpdated:{addListener:f=>updated=f}}};
@@ -22,8 +22,17 @@ const load=(ctx,p)=>vm.runInContext(fs.readFileSync(base+p,'utf8'),ctx,{filename
  data[key]=[{at:Date.now()-15*86400000,event:'expired'},...Array.from({length:3000},()=>({at:Date.now(),event:'progress'}))];
  await send({type:'senai:log',module:'batch',event:'finish',operation:op});entries=(await chrome.storage.local.get(key))[key];assert.equal(entries.length,3000);assert(!entries.some(e=>e.event==='expired'));assert.equal(entries.at(-1).event,'finish');
  await chrome.storage.local.remove(key);assert.equal((await chrome.storage.local.get(key))[key],undefined);
+ await send({type:'senai:log',module:'batch',event:'activity_result',operation:op,
+   data:{outcome:'divergente',reason:'divergent',gradeDivergent:1,previousValue:1,pagesRead:2,from:'privado',to:'privado',after:'privado',userId:123}});
+ const diagnostic=(await read()).at(-1);
+ assert.equal(diagnostic.gradeDivergent,1);assert.equal(diagnostic.previousValue,1);assert.equal(diagnostic.pagesRead,2);
+ assert(!Object.hasOwn(diagnostic,'userId'));assert(!JSON.stringify(diagnostic).includes('privado'));
+ await vm.runInContext('recordPackageDownload',ctx2)(op,'interrupted',sender);
+ const download=(await read()).at(-1);
+ assert.equal(download.operation,op);assert.equal(download.phase,'browser_download');
+ assert.equal(download.reason,'download_interrupted');assert(!download.route.includes('sesskey'));
  // Real runner + simulated Moodle. Submit fails after possible write, even a retrying governor must not send twice.
- const logs=[];let clicks=0;const c=vm.createContext({URL,Date,console,setTimeout,clearTimeout,crypto,IMN:{dom:{h(){}},moodle:{readiness:()=>({ok:true}),readRows:()=>[],decimalSeparator:()=>'.',fillPlan:()=>{},saveButton:()=>({})},plan:{buildPlan:()=>({items:[{status:'ready',row:{userId:'2'},changes:[{field:'grade',from:'0',to:'10'}]}]}),toExpected:p=>p.items.flatMap(i=>i.status==='ready'?i.changes.map(x=>({userId:i.row.userId,...x})):[])},reconcile:{verifySaved:async(j,changes)=>({fields:changes.map(e=>({...e,status:'conferido'})),message:'ok',urls:[]}),outcomeFor:()=> 'conferido'}},SenaiLog:{classify:e=>({reason:'timeout'}),send:(m,e,d)=>{logs.push({m,e,d});return Promise.resolve(true)}}});
+ const logs=[];let clicks=0;const c=vm.createContext({URL,Date,console,setTimeout,clearTimeout,crypto,IMN:{dom:{h(){}},moodle:{readiness:()=>({ok:true}),readRows:()=>[],decimalSeparator:()=>'.',fillPlan:()=>{},saveButton:()=>({})},plan:{buildPlan:()=>({items:[{status:'ready',row:{userId:'2'},changes:[{field:'grade',from:'0',to:'10'}]}]}),toExpected:p=>p.items.flatMap(i=>i.status==='ready'?i.changes.map(x=>({userId:i.row.userId,...x})):[])},reconcile:{diagnostics:()=>({}),verifySaved:async(j,changes)=>({fields:changes.map(e=>({...e,status:'conferido'})),message:'ok',urls:[]}),outcomeFor:()=> 'conferido'}},SenaiLog:{classify:e=>({reason:'timeout'}),send:(m,e,d)=>{logs.push({m,e,d});return Promise.resolve(true)}}});
  load(c,'src/modules/correcoes/batch/runner.js');let job={cmid:1,url:'https://ead.senai.br/mod/assign/view.php?id=1&action=grading',records:[],expected:[{userId:'2',field:'grade',to:'10'}]};
  const governor={run:async fn=>{try{return await fn()}catch(e){if(e.noRetry)throw e;return fn()}}};
  const driver={load:async()=>({URL:job.url}),submit:async()=>{clicks++;throw new TypeError('network');},close:()=>{}};
@@ -37,6 +46,13 @@ const load=(ctx,p)=>vm.runInContext(fs.readFileSync(base+p,'utf8'),ctx,{filename
  assert.equal(storageDown.outcome,'nao_lancada');assert.match(storageDown.message,/conferência de retomada/);
  assert.deepEqual(order,['checkpoint','submit','removed']);
  const redirected=await c.IMN.batchRunner.runJob(job,{driver:{load:async()=>({URL:job.url.replace('id=1','id=9')})}});assert.equal(redirected.outcome,'nao_lancada');
+ const originalReadiness=c.IMN.moodle.readiness;
+ c.IMN.moodle.readiness=()=>({ok:false,isGrading:true,hasTable:false,problem:'Tabela de envios não encontrada'});
+ c.IMN.reconcile.verifySaved=async(j,fields)=>({outcome:'conferido',fields,urls:[j.url]});
+ const confirmedWithoutTable=await c.IMN.batchRunner.runJob(job,{driver:trackedDriver,governor,fetchDoc:()=>{},checkpoint});
+ assert.equal(confirmedWithoutTable.outcome,'conferido');
+ assert.deepEqual(order,['checkpoint','submit','removed']);
+ c.IMN.moodle.readiness=originalReadiness;
  const runner2=c.IMN.batchRunner.createBatchRunner({driver,governor,fetchDoc:()=>{},win:{setTimeout},gapMs:0,operation:op});runner2.cancel();const cancelled=await runner2.run([job]);assert.equal(cancelled.results[0].outcome,'cancelada');assert(logs.some(x=>x.e==='cancel_requested'));
  console.log('PASS: concurrent logs, privacy, navigation, expected reload, tab close, removed UI, persistence, retention, clear; runner no duplicate POST, verification, redirect and cancel');
 })().catch(e=>{console.error(e);process.exit(1)});

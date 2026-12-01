@@ -25,6 +25,18 @@
     }
     return false;
   }
+  function courseTitle(card, link) {
+    const titleNode = card?.querySelector('.multiline[title], .course-card-title [title]');
+    const heading = card?.querySelector('.course-card-tittle, .course-card-title, .coursename') || link;
+    const accessible = card?.querySelector('.course-card-title .multiline .sr-only');
+    const visible = heading.cloneNode(true);
+    visible.querySelectorAll('.sr-only, .accesshide, .visually-hidden, [hidden], [data-region="favourite-icon"], .imn-badge')
+      .forEach(node => node.remove());
+    const raw = titleNode?.getAttribute('title') || link.getAttribute('aria-label') || accessible?.textContent ||
+      link.getAttribute('title') || visible.textContent;
+    return String(raw || '').replace(/^(?:Acessar\s+Curso|Access\s+course)\s*/i,'')
+      .replace(/\s+/g,' ').trim().slice(0,200);
+  }
   function fromCard(card, view) {
     if (isHidden(card)) return null;
     const link = card.querySelector('a[href*="/course/view.php"]') || card.closest('a[href*="/course/view.php"]');
@@ -33,11 +45,7 @@
     try { url=new URL(link.getAttribute('href'),location.href); }catch (_) {return null;}
     const courseId = url.searchParams.get('id');
     if (url.origin!==location.origin || url.pathname!=='/course/view.php' || !/^[1-9]\d*$/.test(courseId || '')) return null;
-    const fullTitle=card.querySelector('.multiline[title], .course-card-title [title]')?.getAttribute('title');
-    const heading=card.querySelector('.course-card-tittle, .course-card-title, .coursename');
-    const accessibleTitle=card.querySelector('.course-card-title .sr-only')?.textContent;
-    const raw=fullTitle || link.getAttribute('aria-label') || accessibleTitle || heading?.textContent || link.textContent || '';
-    const name=String(raw).replace(/^Acessar\s+Curso\s*/i,'').replace(/\s+/g,' ').trim().slice(0,200) || `Curso ${courseId}`;
+    const name = courseTitle(card,link) || `Curso ${courseId}`;
     const status=card.querySelector('.statusuc')?.getAttribute('title') || card.querySelector('.statusuc')?.textContent || '';
     const dateText=card.querySelector('.coursedate')?.textContent || card.textContent || '';
     return {courseId,href:url.href,name,link,card,status,dateText};
@@ -99,5 +107,5 @@
   document.addEventListener('input',markFromEvent,true);
   document.addEventListener('change',markFromEvent,true);
   document.addEventListener('click',markFromEvent,true);
-  window.ModulesDashboard={roots,block,searchInput,select,collect,snapshot,label,isDashboard:path};
+  window.ModulesDashboard={roots,block,searchInput,select,collect,snapshot,label,courseTitle,isDashboard:path};
 })();

@@ -2,6 +2,82 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+
+test('o radar reaproveita seções com índice igual e relê após mudanças ou atualização completa', async () => {
+  const origin = 'https://ead.senai.br';
+  const href = origin + '/course/view.php?id=1';
+  const sectionUrl = href + '&section=2';
+  const IMN = {
+    governor: {}, cache: { NA: -1 },
+    scope: {
+      activityState: (activity) => activity.cachedState || 'active',
+      selectAssignments: activities => ({ active: activities, excluded: {} })
+    }
+  };
+  vm.runInNewContext(source('src/modules/correcoes/radar/scanner.js'), {
+    IMN, performance, URL, TextEncoder, crypto: require('node:crypto').webcrypto
+  });
+  const page = { querySelector: () => true, querySelectorAll: () => [] };
+  let index = 'Introdução';
+  let sectionAssignments = [{ assignmentId: '8', name: 'Entrega', href: origin + '/mod/assign/view.php?id=8' }];
+  let sectionReads = 0;
+  let stored;
+  const scanner = IMN.scanner.createScanner({
+    governor: { run: task => task() },
+    cache: { set() {}, remote: async (action, id, data) => {
+      if (action === 'section-write') stored = data;
+      if (action === 'section-read' && stored?.signature === data.signature) return stored.snapshot;
+    } },
+    fetchDoc: async url => {
+      if (url === sectionUrl) sectionReads++;
+      return { doc: page, finalUrl: url };
+    },
+    pages: {
+      collectAssignments: (_, url) => url === sectionUrl ? sectionAssignments : [],
+      collectAssessmentSections: () => [{ href: sectionUrl, number: 2, names: [index], preferred: true }],
+      parsePendingInfo: () => ({ kind: 'count', count: 1 })
+    }
+  });
+  const course = { courseId: '1', href };
+  const scan = options => { scanner.resetBudget(); return scanner.scanCourse(course, undefined, options); };
+  await scan();
+  assert.equal(sectionReads, 1);
+  assert.equal((await scan()).assignments[0].name, 'Entrega');
+  assert.equal(sectionReads, 1);
+  index = 'Unidade renomeada';
+  sectionAssignments = [{ ...sectionAssignments[0], name: 'Entrega renomeada' }];
+  assert.equal((await scan()).assignments[0].name, 'Entrega renomeada');
+  assert.equal(sectionReads, 2);
+  sectionAssignments = [];
+  assert.equal((await scan({ force: true })).assignments.length, 0);
+  assert.equal(sectionReads, 3);
+});
+
+test('busca geral reaproveita 80 zeros e atualização completa consulta as 100 atividades', async () => {
+  const IMN = { governor: {}, cache: { NA: -1 } };
+  vm.runInNewContext(source('src/modules/correcoes/radar/scanner.js'), { IMN, performance });
+  const records = new Map();
+  const cache = { set() {}, clear() {}, remote: async (action, id, data) => {
+    if (action === 'read') return { at: records.get(id) };
+    if (action === 'write' && data.count === 0) records.set(id, data.started);
+  } };
+  let calls = 0;
+  const scanner = IMN.scanner.createScanner({
+    governor: { run: task => task() }, cache,
+    fetchDoc: async id => { calls++; return { doc: id }; },
+    pages: { parsePendingInfo: id => ({ kind: 'count', count: id < 80 ? 0 : 1 }) }
+  });
+  const activities = Array.from({ length: 100 }, (_, id) => ({ assignmentId: id, href: id }));
+  await scanner.scanAssignments(activities);
+  assert.equal(calls, 100);
+  scanner.resetBudget();
+  await scanner.scanAssignments(activities);
+  assert.equal(calls, 120);
+  assert.equal(scanner.metrics.cacheHits, 80);
+  scanner.resetBudget();
+  await scanner.scanAssignments(activities, undefined, { force: true });
+  assert.equal(calls, 220);
+});
 const vm = require('node:vm');
 
 const source = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -147,8 +223,8 @@ test('checkpoints persistem após fechar uma aba e ficam separados por ambiente 
   const records = {};
   let listener;
   const sender = { id:'extension',frameId:0,tab:{id:1},url:origin+'/course/view.php?id=201' };
-  const boot = () => vm.runInNewContext(source('src/background/batch-recovery.js'), {
-    URL, crypto:{randomUUID},
+  const boot = () => vm.runInNewContext(source('src/background/batch-recovery.js').replace(/^import .*;\r?\n/, ''), {
+    URL, crypto:{randomUUID}, radarCache: async () => {},
     chrome:{
       runtime:{ id:'extension',onMessage:{ addListener(cb){ listener=cb; } } },
       storage:{ session:{
@@ -190,9 +266,11 @@ test('diagnóstico copia o estado e diferencia canal fechado de cancelamento ao 
   const { SenaiLog } = ctx;
   await SenaiLog.send('scan','finish',{outcome:'warning',reason:'scan_partial',count:94});
   assert.match(output[0],/outcome=warning reason=scan_partial count=94/);
+  await SenaiLog.send('download','finish',{outcome:'warning',statementReview:2,submissionDownloadFailures:1,materialDownloadFailures:0});
+  assert.match(output.at(-1),/statementReview=2.*submissionDownloadFailures=1.*materialDownloadFailures=0/);
   messaging = async () => { throw Error('The message port closed before a response was received.'); };
   assert.equal(await SenaiLog.send('download','start'),false);
-  assert.match(output[1],/reason=channel_closed/);
+  assert.match(output.at(-1),/reason=channel_closed/);
   const before = output.length;
   ctx.IMN.governor.createGovernor().cancel({pageLeaving:true});
   await new Promise(setImmediate);
@@ -202,12 +280,13 @@ test('diagnóstico copia o estado e diferencia canal fechado de cancelamento ao 
 test('o pacote usa caminhos curtos e o manifesto aponta para os nomes finais', async () => {
   const ctx = vm.createContext({ Blob, TextEncoder, IMN:{} });
   for (const file of [
-    'src/core/zip-writer.js','src/modules/correcoes/radar/downloads.js','src/modules/correcoes/packages/package-service.js'
+    'src/core/text.js','src/core/batch.js','src/core/zip-writer.js',
+    'src/modules/correcoes/radar/downloads.js','src/modules/correcoes/packages/package-service.js'
   ]) vm.runInContext(source(file),ctx);
   let manifest;
   ctx.IMN.batch = {
     buildManifestCsv(rows){ manifest = rows[0]; return 'manifesto'; },
-    LEIAME_TEXT:'teste', BATCH_PROMPT:'teste'
+    LEIAME_TEXT:'teste', BATCH_PROMPT:ctx.IMN.batch.BATCH_PROMPT
   };
   ctx.IMN.enunciados = { collectForAssignment:async()=>({
     status:'extraido',warnings:[],audit:'teste',
@@ -221,6 +300,9 @@ test('o pacote usa caminhos curtos e o manifesto aponta para os nomes finais', a
   }],{ deps:{downloads:ctx.IMN.downloads},origin });
   assert.ok(built.blob,built.error);
   const zip = Buffer.from(await built.blob.arrayBuffer());
+  const packageText = zip.toString('utf8');
+  assert.match(packageText, /47,04 vira 47 e 47,50 vira 48/);
+  assert.doesNotMatch(packageText, /até duas casas decimais/);
   const eocd = zip.length-22;
   const names = [];
   let offset = zip.readUInt32LE(eocd+16);
@@ -237,4 +319,23 @@ test('o pacote usa caminhos curtos e o manifesto aponta para os nomes finais', a
     assert.ok(name.endsWith('.docx'));
   }
   assert.ok(names.includes(manifest.contextFile));
+
+  ctx.IMN.enunciados.collectForAssignment = async () => ({
+    status:'revisao_necessaria',warnings:['revisar','material indisponível'],audit:'teste',
+    files:[],materialDownloadFailures:1
+  });
+  ctx.IMN.downloads.requestArchive = async item => {
+    if (item.assignmentId === '402') throw Error('Falha ao baixar envios');
+    return new Blob(['PK']);
+  };
+  const activity = { courseId:'201',courseName:'UC',name:'Atividade',
+    assignment:{},userIds:['501'],students:[] };
+  const partial = await ctx.IMN.packages.build([
+    {...activity,assignmentId:'401'}, {...activity,assignmentId:'402'}
+  ],{deps:{downloads:ctx.IMN.downloads},origin,initialErrors:['preparo incompleto']});
+  assert.ok(partial.blob);
+  for (const key of ['statementReview','submissionDownloadFailures','materialDownloadFailures','preparationFailures']) {
+    assert.equal(partial.summary[key],1,key);
+  }
+  assert.equal(partial.summary.statementUnavailable,0);
 });

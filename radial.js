@@ -270,12 +270,26 @@
       if(id==='batch')return; // importação tem rastreamento próprio, por etapa
       const log=globalThis.SenaiLog;if(!log)return;
       let entry=telemetry.get(id);
-      if(d.active){if(!entry){entry={op:log.id(),last:0};telemetry.set(id,entry);log.send(id,'start',{total:d.total},entry.op);}
+      if(d.active){if(!entry){entry={op:d.operation||log.id(),last:0};telemetry.set(id,entry);log.send(id,'start',{total:d.total},entry.op);}
         if(Date.now()-entry.last>=5000||Boolean(d.paused)!==Boolean(entry.paused)){entry.last=Date.now();entry.paused=d.paused;log.send(id,'progress',{done:d.done,total:d.total,paused:Boolean(d.paused)},entry.op);}}
-      else{log.send(id,d.state==='cancelled'?'cancelled':'finish',{outcome:d.state||(d.stage==='failed'?'error':d.failed?'warning':'success'),done:d.done,total:d.total,count:d.count,unverified:d.unverified,noControl:d.noControl,undated:d.undated,reason:id==='scan'&&d.reason==='scan_partial'?d.reason:undefined,...((d.state==='error'||d.stage==='failed')?log.classify(d.message):{})},entry?.op);telemetry.delete(id);}
+      else{log.send(id,d.state==='cancelled'?'cancelled':'finish',{outcome:d.state||(d.stage==='failed'?'error':d.failed?'warning':'success'),done:d.done,total:d.total,count:d.count,unverified:d.unverified,noControl:d.noControl,undated:d.undated,...(id==='download' ? {
+        statementReview:d.statementReview, statementUnavailable:d.statementUnavailable,
+        submissionDownloadFailures:d.submissionDownloadFailures, materialDownloadFailures:d.materialDownloadFailures,
+        preparationFailures:d.preparationFailures, saveFailures:d.saveFailures, packageBuildFailed:d.packageBuildFailed
+      } : {}),reason:id==='scan'&&d.reason==='scan_partial'?d.reason:undefined,...((d.state==='error'||d.stage==='failed')?log.classify(d.message):{}),...d.metrics},entry?.op);telemetry.delete(id);}
     });
     let queued=false;
-    const observer=new MutationObserver(()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;if(root.isConnected)refresh();});});
+    const commandSelector = actions.map(action => action.selector).filter(Boolean)
+      .concat('.imn-root.imn-bar .imn-batch-open', '.imn-launcher').join(',');
+    const observer=new MutationObserver(records=>{
+      if(queued)return;
+      const affectsCommands = records.some(record => record.type === 'attributes'
+        ? record.target.matches(commandSelector)
+        : [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 &&
+          (node.matches(commandSelector) || node.querySelector(commandSelector))));
+      if (!affectsCommands) return;
+      queued=true;queueMicrotask(()=>{queued=false;if(root.isConnected)refresh();});
+    });
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
     setMode('closed');refresh();
   }

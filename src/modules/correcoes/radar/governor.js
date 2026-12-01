@@ -113,13 +113,17 @@
             const value = await job.task();
             consecutiveFailures = 0;
             success(now() - startedAt);
+            if (attempt && job.context) void log?.send('governor', 'activity_result',
+              { ...job.context.target, attempt: attempt + 1, outcome: 'success' }, job.context.operation);
             job.resolve(value);
             return;
           } catch (error) {
             if (job.epoch !== epoch) throw makeError('Varredura cancelada.', 'CANCELLED');
             if (isRetriable(error) && attempt < retryDelaysMs.length) {
               pressure();
-              trace("retry",{...log?.classify(error),attempt:attempt+1,concurrency:limit,queued:queue.length});
+              const data = {...log?.classify(error),attempt:attempt+1,concurrency:limit,queued:queue.length};
+              if (job.context) log?.send('governor', 'retry', {...job.context.target, ...data}, job.context.operation);
+              else trace('retry', data);
               await interruptible(sleep(retryDelaysMs[attempt]));
               attempt += 1;
               continue;
@@ -149,9 +153,9 @@
       }
     };
 
-    const run = (task) => new Promise((resolve, reject) => {
+    const run = (task, context) => new Promise((resolve, reject) => {
       if (openReason) return reject(makeError(openReason, 'CIRCUIT_OPEN'));
-      queue.push({ task, resolve, reject, epoch });
+      queue.push({ task, resolve, reject, epoch, context });
       pump();
     });
 

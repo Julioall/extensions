@@ -108,18 +108,21 @@
       const options={cutoff:amount,unit:unit.value,includeUngraded:ungraded.checked};
       busy=true;run.disabled=true;close.disabled=true;alert.textContent='';
       const feedback=detail=>document.dispatchEvent(new CustomEvent('imn:verification-progress',{detail}));
-      let done=0,totalBatches=0;feedback({active:true,message:'Localizando atividades…'});
+      let done=0,totalBatches=0, activitiesRequested=0, activitiesRead=0;
+      const metrics = () => ({ activitiesRequested, activitiesRead, downloadsStarted: done });
+      feedback({active:true,message:'Localizando atividades…'});
       try {
         const deps = getDeps();
         const status = value=>{progress.textContent=value;feedback({active:true,done,total:totalBatches,message:value});};
         const assignments=await discover(status);
         const batches=IMN.verificacao.planBatches(assignments);
         const distinct=batches.flat();
+        activitiesRequested = distinct.length;
         const total=batches.length;totalBatches=total;
         const safe = IMN.downloads?.sanitizeSegment || (s=>s.replace(/\W+/g,'_'));
         const basename=safe(textTitle(document,'Moodle')).slice(0,35);
         const date=new Date().toISOString().slice(0,10);
-        let downloadsStarted=0, totalRows=0, selectedRows=0, activitiesRead=0, warnings=0;
+        let downloadsStarted=0, totalRows=0, selectedRows=0, warnings=0;
         const incomplete=[];
         status(`${distinct.length} atividades encontradas em ${total} lote(s) de até 30. Iniciando extração...`);
         for(let i=0;i<batches.length;i++){
@@ -149,9 +152,9 @@
         alert.textContent=isPartial
           ?`Extração PARCIAL (${incomplete.join(', ') || 'dados incompletos'}). ${downloadsStarted} arquivo(s) iniciado(s). Revise os avisos de cada ZIP e não considere a auditoria completa.`
           :`${downloadsStarted} download(s) iniciado(s) para ${distinct.length} atividades. Cada ZIP contém suas notas, feedbacks e CORRECOES_PARA_ENVIAR.csv; o PLANO_COMPLETO_DOS_LOTES.csv identifica todos os ${total} lotes. Se o Chrome pedir permissão para vários downloads, autorize.`;
-        feedback({active:false,state:isPartial||warnings?'warning':'success',message:progress.textContent});
+        feedback({active:false,state:isPartial||warnings?'warning':'success',message:progress.textContent,metrics:metrics()});
       } catch(e) {
-        feedback({active:false,state:'error',message:e.message});
+        feedback({active:false,state:'error',message:e.message,metrics:metrics()});
         alert.className='sva-alert sva-error';alert.textContent=`Não foi possível gerar o pacote completo: ${e.message}`;
         progress.textContent='Extração não concluída ou parcialmente concluída. Nenhuma nota foi alterada. Consulte a mensagem e os downloads iniciados.';
       } finally {busy=false;run.disabled=false;close.disabled=false;}

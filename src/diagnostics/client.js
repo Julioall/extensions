@@ -2,6 +2,11 @@
 (() => {
   if (globalThis.SenaiLog) return;
   const reasons = [
+    [/nenhum estudante identificado/i,'no_students'],
+    [/paginação incompleta|paginação do Moodle não avançou|participante repetido entre páginas/i,'pagination_incomplete'],
+    [/boletim não contém|lista de participantes não contém/i,'roster_mismatch'],
+    [/recálculo.*pendente|não liberou a tabela de notas/i,'recalculation_pending'],
+    [/extension context invalidated|conexão com a extensão foi encerrada/i,'context_invalidated'],
     [/sessão.*expirada|\bHTTP 401\b/i,'session_expired'], [/\bHTTP 403\b|sem permissão/i,'permission'], [/\bHTTP 404\b/i,'not_found'],
     [/tempo limite|timeout|AbortError/i,'timeout'], [/CIRCUIT_OPEN|consultas interrompidas/i,'circuit_open'], [/CANCELLED|varredura cancelada/i,'governor_cancelled'],
     [/avaliação rápida.*não encontrada/i,'quick_missing'], [/marque.*avaliação rápida/i,'quick_disabled'], [/nenhum campo.*editável/i,'no_editable_fields'],
@@ -35,13 +40,19 @@
       ['warning', 'divergente', 'nao_verificada', 'nao_lancada'].includes(data.outcome);
     if (!isError && !isWarning) return;
     const details = { operation, page: location.pathname };
-    for (const key of ['count', 'done', 'total', 'activity', 'http', 'attempt', 'unverified', 'noControl', 'undated']) {
+    const packageCounts = ['statementReview','statementUnavailable','submissionDownloadFailures',
+      'materialDownloadFailures','preparationFailures','saveFailures'];
+    if (typeof data.packageBuildFailed === 'boolean') details.packageBuildFailed = data.packageBuildFailed;
+    const verification = ['confirmed', 'divergent', 'unverified', 'gradeConfirmed', 'gradeDivergent', 'gradeUnverified',
+      'feedbackConfirmed', 'feedbackDivergent', 'feedbackUnverified', 'previousValue', 'emptyValue', 'differentValue',
+      'rowMissing', 'controlMissing', 'inconsistentRead', 'pagesRead', 'validTables', 'durationMs'];
+    for (const key of [...packageCounts, ...verification, 'count', 'done', 'total', 'course', 'section', 'activity', 'participantCount', 'http', 'attempt', 'noControl', 'undated']) {
       if (Number.isFinite(data[key])) details[key] = data[key];
     }
-    for (const key of ['reason', 'outcome', 'source']) {
+    for (const key of ['reason', 'outcome', 'source', 'phase']) {
       if (typeof data[key] === 'string' && /^[\w./:-]{1,179}$/.test(data[key])) details[key] = data[key];
     }
-    const summary = ['outcome', 'reason', 'http', 'count', 'unverified', 'noControl', 'undated']
+    const summary = ['outcome', 'reason', 'phase', 'course', 'section', 'http', 'activity', 'attempt', 'count', ...verification, 'noControl', 'undated', ...packageCounts, 'packageBuildFailed']
       .filter(key => details[key] !== undefined).map(key => `${key}=${details[key]}`).join(' ');
     console[isError ? 'error' : 'warn'](`[SENAI] ${module} · ${event}${summary ? ' · ' + summary : ''}`, details);
   }

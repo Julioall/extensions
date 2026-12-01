@@ -520,7 +520,17 @@
     if(!current)return;
     const active=current.status==='running',done=current.results?.length||0,total=current.tasks?.length||0;
     const failures=(current.results||[]).filter(r=>!r.ok).length;
-    document.dispatchEvent(new CustomEvent('modules:dates-progress',{detail:{active,done,total,state:current.status==='done'?(failures?'warning':'success'):current.status==='canceled'?'cancelled':current.status==='paused'?'warning':'error',message:`${current.mode==='scan'?'Consultando':'Ajustando'} datas: ${done}/${total}${failures?` · ${failures} falhas`:''}`}}));
+    const results = current.results || [];
+    const metrics = { failed: failures, confirmed: results.filter(r => r.state === 'confirmed').length,
+      unverified: results.filter(r => r.state === 'unverified').length,
+      unchanged: results.filter(r => r.state === 'unchanged').length };
+    if (!active) {
+      const log = globalThis.SenaiLog;
+      for (const result of results.filter(r => !r.ok)) void log?.send('dates', 'activity_result', {
+        activity: Number(result.cmid), phase: result.phase, ...log.classify(result.detail), outcome: 'warning'
+      });
+    }
+    document.dispatchEvent(new CustomEvent('modules:dates-progress',{detail:{active,done,total,metrics,state:current.status==='done'?(failures?'warning':'success'):current.status==='canceled'?'cancelled':current.status==='paused'?'warning':'error',message:`${current.mode==='scan'?'Consultando':'Ajustando'} datas: ${done}/${total}${failures?` · ${failures} falhas`:''}`}}));
   }
 
   async function start(mode) {

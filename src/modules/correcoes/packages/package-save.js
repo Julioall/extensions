@@ -1,14 +1,14 @@
 // Adaptador de download Chrome: mantém nome em pastas via service worker quando disponível.
 (function (root) {
   'use strict';
-  async function download(win, doc, blob, filename) {
+  async function download(win, doc, blob, filename, operation) {
     const token = (win.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`)
       .replace(/[^a-z0-9]/gi, '').toLowerCase();
     let registered = false;
     if (win.chrome?.runtime?.sendMessage) {
       registered = await new Promise(resolve => {
         try {
-          win.chrome.runtime.sendMessage({ type: 'imn-register-download', token, filename }, response =>
+          win.chrome.runtime.sendMessage({ type: 'imn-register-download', token, filename, operation }, response =>
             resolve(Boolean(response && response.ok) && !win.chrome.runtime.lastError));
         } catch (_) { resolve(false); }
       });

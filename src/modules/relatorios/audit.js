@@ -338,11 +338,15 @@
           if(title){turma=title[1];courseName=title[2];}
           if(!turma)turma=window.ModulesParticipants.turma(doc,base)?.code||'Não identificada';
           const data=await participants(id,courseName,turma,doc);persons=data.people;total=data.total;parseOk=!data.failed;
-          if(data.failed)errors.push(`Paginação incompleta (${persons.length}/${total})`);
+          if(data.failed){
+            errors.push(`Paginação incompleta (${persons.length}/${total})`);
+            void globalThis.SenaiLog?.send('audit', 'activity_result', { course: Number(id), phase:'participants',
+              participantCount: persons.length, total, outcome:'warning', reason:'pagination_incomplete' });
+          }
         } catch (error) {
           errors.push(`Participantes: ${error.message}`);
           const log = globalThis.SenaiLog;
-          log?.send('audit', 'activity_result', { activity: Number(id), ...log.classify(error), outcome: 'warning' });
+          log?.send('audit', 'activity_result', { course: Number(id), phase:'participants', ...log.classify(error), outcome: 'warning' });
         }
         try{estrutura=await structure(id,errors);}catch(e){errors.push(`Atividades: ${e.message}`);}
         const students=persons.filter(p=>p.kind==='Aluno'),monitors=persons.filter(p=>p.kind==='Monitor');

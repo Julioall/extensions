@@ -10,34 +10,69 @@
   function createScanner({ governor, cache, fetchDoc, pages = root.IMN.pages, budget = DEFAULT_BUDGET }) {
     const inflight = new Map();
     let used = 0;
+    let metrics;
+    let operation;
+    async function read(target, task) {
+      const log = globalThis.SenaiLog;
+      try { return await governor.run(task, { target, operation }); }
+      catch (error) {
+        void log?.send('governor', 'activity_result', { ...target, ...log.classify(error), outcome: 'warning' }, operation);
+        throw error;
+      }
+    }
 
     const spend = () => {
       if (used >= budget) throw makeError(`Limite de ${budget} consultas por varredura atingido. Clique em "Tentar só as não verificadas" para continuar do ponto onde parou.`, 'BUDGET', { noRetry: true });
       used += 1;
     };
-    const resetBudget = () => { used = 0; };
+    const resetBudget = operationId => {
+      operation = operationId;
+      used = 0;
+      metrics = { started: performance.now(), activitiesChecked: 0, cacheHits: 0, sectionCacheHits: 0, oldest: Infinity, failed: 0, countRequests: 0 };
+      void cache.remote?.('sweep');
+    };
+    resetBudget();
 
     // Devolve o número de pendências, ou null quando a atividade não tem controle de avaliação (cache guarda -1).
-    function pendingCount(assignment, { force = false } = {}) {
+    async function pendingCount(assignment, { force = false } = {}) {
       const id = assignment.assignmentId;
-      if (!force) {
-        const cached = cache.get(id);
-        if (cached !== null) return Promise.resolve(cached === NA ? null : cached);
+      metrics.activitiesChecked++;
+      if (force !== true) {
+        const persisted = await cache.remote?.('read', id);
+        const recent = force === 'resume' && cache.get(id);
+        const cached = persisted && recent && recent.ts > persisted.invalidatedAt && recent.ts >= persisted.latestAt
+          ? recent : persisted?.at ? { count: 0, ts: persisted.at } : null;
+        if (cached) {
+          metrics.cacheHits++;
+          metrics.oldest = Math.min(metrics.oldest, cached.ts);
+          return cached.count === NA ? null : cached.count;
+        }
       }
       if (inflight.has(id)) return inflight.get(id);
-      const request = governor.run(async () => {
+      const started = Date.now();
+      const request = read({ phase: 'activity_count', activity: Number(id), course: Number(assignment.courseId) }, async () => {
         spend();
+        metrics.countRequests++;
         // Primeiro só o começo da página (resumo); se não resolver, lê a página inteira antes de decidir.
         let { doc } = await fetchDoc(assignment.href, { partial: pages.SUMMARY_PARTIAL });
         let info = pages.parsePendingInfo(doc);
         if (info.kind !== 'count') {
           spend();
+          metrics.countRequests++;
           ({ doc } = await fetchDoc(assignment.href));
           info = pages.parsePendingInfo(doc);
         }
         if (info.kind === 'unknown') throw makeError('Resumo da avaliação não confirmou pendências; tarefa encontrada, mas não verificada.', 'PARSE', { noRetry: true });
         return info.kind === 'na' ? null : info.count;
-      }).then(count => { cache.set(id, count === null ? NA : count); return count; })
+      }).then(async count => {
+        cache.set(id, count === null ? NA : count, started);
+        await cache.remote?.('write', id, { started, count });
+        return count;
+      }, async error => {
+        cache.clear([id]);
+        await cache.remote?.('write', id, { started, count: null });
+        throw error;
+      })
         .finally(() => inflight.delete(id));
       inflight.set(id, request);
       return request;
@@ -51,6 +86,7 @@
           const count = await pendingCount(assignment, { force });
           result = count === null ? { state: 'na', message: 'Esta atividade não mostra "Precisa de avaliação" (sem envio a corrigir).' } : { state: 'ok', count };
         } catch (error) {
+          metrics.failed++;
           result = { state: error && error.code === 'CANCELLED' ? 'cancelled' : 'error', message: error && error.message ? error.message : String(error) };
         }
         onResult(assignment, result);
@@ -77,27 +113,31 @@
     }
 
     async function scanCourse(course, onResult, { force = false, maxInflight = Infinity, deep = false, onAssignments = () => {} } = {}) {
-      const { doc, finalUrl } = await governor.run(async () => { spend(); return fetchDoc(course.href); });
+      const { doc, finalUrl } = await read({ phase: 'course_discovery', course: Number(course.courseId) }, async () => { spend(); return fetchDoc(course.href); });
       const assignmentsById = new Map();
       // A busca por envios precisa distinguir quizzes de ausência total de atividades.
       // Usar o índice de módulos evita falsos vazios em cursos OneTopic/Tiles.
       const quizIds = new Set();
-      const merge = (page, pageUrl) => {
+      const mergeActivity = activity => {
+        const old = assignmentsById.get(activity.assignmentId);
+        if (!old || (old.fromIndex && !activity.fromIndex)) assignmentsById.set(activity.assignmentId, { ...activity, courseId: course.courseId });
+      };
+      const readSection = (page, pageUrl) => {
+        const quizzes = new Set();
         for (const link of page.querySelectorAll('a[href*="/mod/quiz/view.php"]')) {
           try {
             const url = new URL(link.getAttribute('href'), pageUrl);
             const qid = url.searchParams.get('id');
-            if (url.origin === new URL(pageUrl).origin && url.pathname === '/mod/quiz/view.php' && /^\d+$/.test(qid || '')) quizIds.add(qid);
+            if (url.origin === new URL(pageUrl).origin && url.pathname === '/mod/quiz/view.php' && /^\d+$/.test(qid || '')) quizzes.add(qid);
           } catch (_) { /* URL de quiz inválida */ }
         }
-        for (const activity of pages.collectAssignments(page, pageUrl)) {
-          const old = assignmentsById.get(activity.assignmentId);
-          // Prefer the real activity card from its opened OneTopic section
-          // to a sidebar/index copy without dates or availability metadata.
-          if (!old || (old.fromIndex && !activity.fromIndex)) assignmentsById.set(activity.assignmentId, activity);
-        }
+        return { assignments: pages.collectAssignments(page, pageUrl), quizzes: [...quizzes] };
       };
-      merge(doc, finalUrl);
+      const merge = snapshot => {
+        snapshot.assignments.forEach(mergeActivity);
+        snapshot.quizzes.forEach(id => quizIds.add(id));
+      };
+      merge(readSection(doc, finalUrl));
 
       // Inspect actual assessment tabs in the authenticated course. The
       // section is discovered from its label or activity links, NOT hardcoded.
@@ -108,6 +148,11 @@
       let sectionFailures = 0;
       let checkedSections = 0;
       if ((onetopic || tiles) && tabs.length) {
+        const origin = new URL(finalUrl).origin;
+        // O índice e as abas vêm da página consultada nesta execução.
+        const index = JSON.stringify([finalUrl, tabs, [...assignmentsById.values()].map(a => [a.assignmentId, a.name])]);
+        const digest = await root.crypto?.subtle?.digest('SHA-256', new TextEncoder().encode(index)).catch(() => null);
+        const signature = digest && Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
         const preferred = tabs.filter(t => t.preferred);
         // Try named assessment tabs first. If their headings are generic and
         // the index lists no assignments, inspect the remaining tabs carefully.
@@ -124,7 +169,20 @@
             }
             attempted += 1;
             try {
-              const section = await governor.run(async () => { spend(); return fetchDoc(tab.href); });
+              const sectionKey = tiles ? `tile:${tab.sectionId}` : `topic:${tab.number}`;
+              const cacheKey = { section: sectionKey, signature };
+              const cached = force !== true && signature && await cache.remote?.('section-read', course.courseId, cacheKey);
+              if (cached) {
+                merge({ quizzes: cached.quizzes, assignments: cached.assignments.map(item => ({
+                  ...item, fromIndex: item.fromIndex === true,
+                  href: `${origin}/mod/assign/view.php?id=${item.assignmentId}`
+                })) });
+                metrics.sectionCacheHits++;
+                checkedSections++;
+                continue;
+              }
+              const section = await read({ phase: 'section_discovery', course: Number(course.courseId), section: Number(tab.sectionId ?? tab.number) },
+                async () => { spend(); return fetchDoc(tab.href); });
               // Prevent cross-course redirects; Tiles section IDs are not course IDs.
               const actual = new URL(section.finalUrl);
               const sameCourse = actual.origin === new URL(course.href).origin && (
@@ -138,7 +196,19 @@
                     (![...(section.doc.body?.classList || [])].some(c => /^course-\d+$/.test(c) && c !== 'course-' + course.courseId))
               );
               if (!sameCourse) { sectionFailures += 1; continue; }
-              merge(section.doc, section.finalUrl);
+              const snapshot = readSection(section.doc, section.finalUrl);
+              merge(snapshot);
+              if (signature) {
+                const metadata = snapshot.assignments.map(a => ({
+                  assignmentId: a.assignmentId, name: a.name, fromIndex: a.fromIndex,
+                  cachedState: root.IMN.scope.activityState(a, section.doc)
+                }));
+                // Atividades futuras voltam a ser avaliadas na página ao vivo.
+                await cache.remote?.('section-write', course.courseId, { ...cacheKey,
+                  snapshot: !metadata.length || metadata.some(a => a.cachedState === 'future')
+                    ? null : { quizzes: snapshot.quizzes, assignments: metadata }
+                });
+              }
               checkedSections += 1;
             } catch (error) {
               sectionFailures += 1;
@@ -169,7 +239,14 @@
         sectionFailures, checkedSections, quizCount: quizIds.size, ...scan };
     }
 
-    return { pendingCount, scanAssignments, scanCourse, resetBudget, get used() { return used; } };
+    return { pendingCount, scanAssignments, scanCourse, resetBudget,
+      get used() { return used; },
+      get metrics() {
+        const { started, oldest, ...counts } = metrics;
+        return { ...counts, durationMs: performance.now() - started,
+          oldestCacheAt: Number.isFinite(oldest) ? oldest : null };
+      }
+    };
   }
 
   // Soma só o que foi verificado. errors > 0 significa total PARCIAL (nunca apresentar como completo).
